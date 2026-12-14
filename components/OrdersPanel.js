@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { formatDateTime, formatPrice, STATUS_LABELS } from '@/lib/format';
+import { formatDateTime, formatPrice, normalizePhone, STATUS_LABELS } from '@/lib/format';
 
 const NEXT_STEP = {
   pending: { to: 'preparing', label: 'بدء التحضير' },
@@ -10,6 +10,34 @@ const NEXT_STEP = {
   ready_for_pickup: { to: 'completed', label: 'تم التسليم' },
 };
 const ACTIVE = ['pending', 'preparing', 'ready_for_pickup'];
+const NOTIFY = ['preparing', 'ready_for_pickup']; // حالات يظهر فيها زر واتساب
+
+// 05xxxxxxxx -> 9665xxxxxxxx (الصيغة الدولية لواتساب). يرجع null إن لم يُفهم الرقم
+function toIntlPhone(raw) {
+  const digits = normalizePhone(raw || '').replace(/\D/g, '');
+  if (/^05\d{8}$/.test(digits)) return `966${digits.slice(1)}`;
+  if (/^5\d{8}$/.test(digits)) return `966${digits}`;
+  if (/^9665\d{8}$/.test(digits)) return digits;
+  if (/^009665\d{8}$/.test(digits)) return digits.slice(2);
+  return null;
+}
+
+// نص الرسالة حسب حالة الطلب (حتى لا نقول "جاهز" لطلب ما زال قيد التحضير)
+function whatsappMessage(o, restaurantName) {
+  const hello = o.customer_name ? `مرحباً ${o.customer_name}،` : 'مرحباً،';
+  const shop = restaurantName || 'مطعمنا';
+  const num = `#${o.order_number}`;
+  if (o.status === 'ready_for_pickup') return `${hello} طلبك رقم ${num} من ${shop} جاهز للاستلام الآن! حياك الله.`;
+  return `${hello} طلبك رقم ${num} من ${shop} قيد التحضير الآن، وسنخبرك فور جاهزيته. حياك الله.`;
+}
+
+function WhatsAppIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden="true">
+      <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18a8 8 0 0 1-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8 8 0 1 1 12 20z" />
+    </svg>
+  );
+}
 
 export default function OrdersPanel({ restaurantId }) {
   const [orders, setOrders] = useState([]);
@@ -17,6 +45,7 @@ export default function OrdersPanel({ restaurantId }) {
   const [view, setView] = useState('active');
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState('');
+  const [restaurantName, setRestaurantName] = useState('');
 
   const load = useCallback(async () => {
     const { data, error } = await supabase
@@ -46,6 +75,16 @@ export default function OrdersPanel({ restaurantId }) {
       supabase.removeChannel(channel);
     };
   }, [restaurantId, load]);
+
+  // اسم المطعم لنص رسالة واتساب
+  useEffect(() => {
+    supabase
+      .from('restaurants')
+      .select('name')
+      .eq('id', restaurantId)
+      .maybeSingle()
+      .then(({ data }) => setRestaurantName(data?.name || ''));
+  }, [restaurantId]);
 
   async function setStatus(id, status) {
     setBusyId(id);
@@ -90,6 +129,7 @@ export default function OrdersPanel({ restaurantId }) {
       <ul className="grid gap-4 md:grid-cols-2">
         {list.map((o) => {
           const next = NEXT_STEP[o.status];
+          const intlPhone = NOTIFY.includes(o.status) ? toIntlPhone(o.customer_phone) : null;
           return (
             <li
               key={o.id}
@@ -134,8 +174,24 @@ export default function OrdersPanel({ restaurantId }) {
                 <span>{formatPrice(o.total)}</span>
               </p>
 
+              {intlPhone && (
+                <a
+                  href={`https://wa.me/${intlPhone}?text=${encodeURIComponent(whatsappMessage(o, restaurantName))}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`mt-4 flex items-center justify-center gap-2 rounded-xl py-2.5 font-bold transition ${
+                    o.status === 'ready_for_pickup'
+                      ? 'bg-[#1EA952] text-white hover:bg-[#178f44]'
+                      : 'border border-[#1EA952] bg-white text-[#178f44] hover:bg-[#E8F7EE]'
+                  }`}
+                >
+                  <WhatsAppIcon />
+                  إشعار واتساب للعميل
+                </a>
+              )}
+
               {next && (
-                <div className="mt-4 flex gap-2">
+                <div className="mt-3 flex gap-2">
                   <button
                     onClick={() => setStatus(o.id, next.to)}
                     disabled={busyId === o.id}
