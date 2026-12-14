@@ -133,7 +133,7 @@ function Dashboard() {
     <TableQrGenerator restaurant={restaurant} />
     <QrPanel restaurant={restaurant} />
   </div>
-)}}
+)}
     </div>
   );
 }
