@@ -7,12 +7,27 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/components/AuthProvider';
 import { formatPrice, ORDER_STEPS } from '@/lib/format';
 
+const CANCELLABLE = ['pending', 'preparing'];
+
 export default function OrderPage() {
   const { id } = useParams();
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState('');
+
+  async function fetchOrder() {
+    const { data } = await supabase
+      .from('orders')
+      .select('*, restaurants(name, branch_name, address, city), order_items(*)')
+      .eq('id', id)
+      .maybeSingle();
+    setOrder(data);
+    setLoading(false);
+  }
 
   useEffect(() => {
     if (authLoading) return;
@@ -21,15 +36,7 @@ export default function OrderPage() {
       return;
     }
 
-    supabase
-      .from('orders')
-      .select('*, restaurants(name, branch_name, address, city), order_items(*)')
-      .eq('id', id)
-      .maybeSingle()
-      .then(({ data }) => {
-        setOrder(data);
-        setLoading(false);
-      });
+    fetchOrder();
 
     // تحديث لحظي عند تغيّر حالة الطلب
     const channel = supabase
@@ -44,7 +51,24 @@ export default function OrderPage() {
     return () => {
       supabase.removeChannel(channel);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, user, authLoading, router]);
+
+  async function cancelOrder() {
+    setCancelling(true);
+    setCancelError('');
+    const { error } = await supabase.rpc('cancel_my_order', { p_order_id: id });
+    setCancelling(false);
+    setConfirmOpen(false);
+
+    if (error) {
+      // رسائل الدالة عربية (مثل: لا يمكن إلغاء الطلب بعد جاهزيته للاستلام)
+      setCancelError(/[\u0600-\u06FF]/.test(error.message) ? error.message : 'تعذّر إلغاء الطلب، حاول مرة أخرى.');
+      fetchOrder(); // قد تكون الحالة تغيّرت للتو
+      return;
+    }
+    setOrder((o) => (o ? { ...o, status: 'cancelled' } : o));
+  }
 
   if (loading || authLoading) return <p className="py-12 text-center text-ink/60">جاري التحميل...</p>;
   if (!order) return <p className="py-12 text-center text-ink/60">الطلب غير موجود.</p>;
@@ -52,6 +76,8 @@ export default function OrderPage() {
   const r = order.restaurants;
   const cancelled = order.status === 'cancelled';
   const currentIndex = ORDER_STEPS.findIndex((s) => s.key === order.status);
+  const canCancel = CANCELLABLE.includes(order.status);
+  const tooLate = order.status === 'ready_for_pickup';
 
   return (
     <div className="mx-auto max-w-xl">
@@ -123,6 +149,29 @@ export default function OrderPage() {
         </div>
       </section>
 
+      {/* إلغاء الطلب: مفعّل في pending/preparing فقط */}
+      {(canCancel || tooLate) && (
+        <div className="mt-4">
+          <button
+            type="button"
+            onClick={() => {
+              setCancelError('');
+              setConfirmOpen(true);
+            }}
+            disabled={!canCancel}
+            className="w-full rounded-xl border border-danger/40 py-3 font-bold text-danger hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+          >
+            إلغاء الطلب
+          </button>
+          {tooLate && <p className="mt-2 text-center text-xs text-ink/60">لا يمكن إلغاء الطلب بعد جاهزيته للاستلام.</p>}
+        </div>
+      )}
+      {cancelError && (
+        <p role="alert" className="mt-3 rounded-lg bg-danger/10 p-3 text-sm text-danger">
+          {cancelError}
+        </p>
+      )}
+
       <div className="mt-6 flex gap-4">
         <Link href="/orders" className="text-pine underline">
           كل طلباتي
@@ -131,6 +180,47 @@ export default function OrderPage() {
           العودة للمطاعم
         </Link>
       </div>
+
+      {/* نافذة التأكيد */}
+      {confirmOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4"
+          onClick={() => !cancelling && setConfirmOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cancel-title"
+            className="w-full max-w-sm rounded-2xl bg-white p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="cancel-title" className="font-display text-xl font-bold">
+              إلغاء الطلب؟
+            </h2>
+            <p className="mt-2 text-sm text-ink/70">
+              سيتم إلغاء الطلب #{order.order_number} ولن يجهّزه المطعم. لا يمكن التراجع عن هذا الإجراء.
+            </p>
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmOpen(false)}
+                disabled={cancelling}
+                className="rounded-xl border border-line py-2.5 font-medium hover:bg-paper disabled:opacity-60"
+              >
+                تراجع
+              </button>
+              <button
+                type="button"
+                onClick={cancelOrder}
+                disabled={cancelling}
+                className="rounded-xl bg-danger py-2.5 font-bold text-white hover:brightness-95 disabled:opacity-60"
+              >
+                {cancelling ? 'جاري الإلغاء...' : 'نعم، ألغِ الطلب'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
