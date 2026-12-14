@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { useAuth } from '@/components/AuthProvider';
+import { supabase } from '@/lib/supabase';
 import RoleGuard from '@/components/RoleGuard';
 import OrdersPanel from '@/components/OrdersPanel';
 import MenuManager from '@/components/MenuManager';
