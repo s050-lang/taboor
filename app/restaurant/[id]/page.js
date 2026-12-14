@@ -1,15 +1,44 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/components/AuthProvider';
 import { formatPrice, normalizePhone } from '@/lib/format';
 import { getGuestInfo, saveGuestInfo, saveOrder } from '@/lib/guest';
 
+// أثناء التطوير نُظهر تفاصيل الخطأ التقنية تحت الرسالة. اجعلها false عند الإطلاق.
+const SHOW_ERROR_DETAILS = true;
+
 const inputClass = 'w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none focus:border-pine';
 
+// يمنع بقاء الزر معلّقاً إذا لم يردّ الخادم
+const withTimeout = (promise, ms = 20000) =>
+  Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
+
+// يحوّل أي خطأ إلى رسالة عربية واضحة + تفصيل تقني
+function friendlyError(err) {
+  const msg = err?.message || String(err || '');
+  const detail = [err?.code, msg].filter(Boolean).join(' — ');
+
+  // رسائل دالة create_order نفسها عربية (مطعم مغلق، وجبة غير متوفرة...) نعرضها كما هي
+  if (/[\u0600-\u06FF]/.test(msg)) return { text: msg };
+  if (msg === 'timeout') return { text: 'استغرق الاتصال وقتاً طويلاً. تحقق من الإنترنت وحاول مرة أخرى.', detail };
+  if (/anonymous/i.test(msg)) return { text: 'تعذّر بدء الطلب السريع. حاول لاحقاً أو سجّل الدخول.', detail };
+  if (/captcha/i.test(msg)) return { text: 'فشل التحقق الأمني، أعد المحاولة.', detail };
+  if (err?.code === 'PGRST202' || /could not find the function/i.test(msg))
+    return { text: 'الخدمة قيد التحديث حالياً، حاول بعد قليل.', detail };
+  if (/row-level security|permission denied|jwt/i.test(msg)) return { text: 'لا تملك صلاحية إتمام هذا الطلب.', detail };
+  if (/failed to fetch|network|load failed/i.test(msg)) return { text: 'تعذّر الاتصال بالخادم. تحقق من الإنترنت.', detail };
+  return { text: 'تعذّر إرسال الطلب، حاول مرة أخرى.', detail };
+}
+
 function CartPanel({ lines, total, notes, setNotes, customer, setCustomer, change, onCheckout, busy, error, closed }) {
+  const errorRef = useRef(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [error]);
+
   return (
     <div className="flex h-full flex-col">
       <h2 className="font-display text-xl font-bold">سلتك</h2>
@@ -67,9 +96,19 @@ function CartPanel({ lines, total, notes, setNotes, customer, setCustomer, chang
           </div>
           <p className="mt-1 text-xs text-ink/60">الدفع نقداً عند الاستلام من الفرع.</p>
 
-          {error && <p className="mt-3 rounded-lg bg-danger/10 p-3 text-sm text-danger">{error}</p>}
+          {error && (
+            <div ref={errorRef} role="alert" className="mt-3 rounded-lg bg-danger/10 p-3 text-sm text-danger">
+              <p className="font-medium">{error.text}</p>
+              {SHOW_ERROR_DETAILS && error.detail && (
+                <p className="mt-1 break-all text-xs opacity-70" dir="ltr">
+                  {error.detail}
+                </p>
+              )}
+            </div>
+          )}
 
           <button
+            type="button"
             onClick={onCheckout}
             disabled={busy || closed}
             className="mt-4 w-full rounded-xl bg-saffron py-3 font-bold text-ink hover:brightness-95 disabled:opacity-50"
@@ -85,11 +124,11 @@ function CartPanel({ lines, total, notes, setNotes, customer, setCustomer, chang
 function Stepper({ qty, onChange }) {
   return (
     <div className="flex items-center gap-1 rounded-full border border-line bg-white">
-      <button onClick={() => onChange(1)} aria-label="زيادة" className="h-8 w-8 rounded-full text-lg hover:bg-pine-soft">
+      <button type="button" onClick={() => onChange(1)} aria-label="زيادة" className="h-8 w-8 rounded-full text-lg hover:bg-pine-soft">
         +
       </button>
       <span className="min-w-[1.5rem] text-center text-sm font-bold">{qty}</span>
-      <button onClick={() => onChange(-1)} aria-label="إنقاص" className="h-8 w-8 rounded-full text-lg hover:bg-pine-soft">
+      <button type="button" onClick={() => onChange(-1)} aria-label="إنقاص" className="h-8 w-8 rounded-full text-lg hover:bg-pine-soft">
         −
       </button>
     </div>
@@ -109,7 +148,7 @@ export default function RestaurantPage() {
   const [customer, setCustomer] = useState({ name: '', phone: '' });
   const [sheetOpen, setSheetOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(null); // { text, detail }
 
   useEffect(() => {
     async function load() {
@@ -174,46 +213,48 @@ export default function RestaurantPage() {
   }, [items]);
 
   async function checkout() {
-    setError('');
+    if (busy) return;
+    setError(null);
+
     const name = customer.name.trim();
     const phone = normalizePhone(customer.phone);
-    if (name.length < 2) return setError('اكتب اسمك من فضلك.');
-    if (!/^05[0-9]{8}$/.test(phone)) return setError('رقم الجوال غير صحيح. مثال: 0512345678');
+    if (lines.length === 0) return setError({ text: 'السلة فارغة. أضف وجبة أولاً.' });
+    if (name.length < 2) return setError({ text: 'اكتب اسمك من فضلك.' });
+    if (!/^05[0-9]{8}$/.test(phone)) return setError({ text: 'رقم الجوال غير صحيح. مثال: 0512345678' });
 
     setBusy(true);
-
-    // طلب سريع: إن لم توجد جلسة ننشئ جلسة ضيف تلقائياً (بدون حساب)
-    const { data: sess } = await supabase.auth.getSession();
-    if (!sess.session) {
-      const { error: anonError } = await supabase.auth.signInAnonymously();
-      if (anonError) {
-        console.error(anonError);
-        setError('تعذّر بدء الطلب، حاول مرة أخرى.');
-        setBusy(false);
-        return;
-      }
-    }
-
-    const { data, error } = await supabase.rpc('create_order', {
-      p_restaurant_id: id,
-      p_items: lines.map((l) => ({ menu_item_id: l.id, quantity: l.qty })),
-      p_notes: notes.trim() || null,
-      p_customer_name: name,
-      p_customer_phone: phone,
-    });
-    if (error) {
-      setError(error.message);
-      setBusy(false);
-      return;
-    }
-
-    // نحفظ بيانات الزبون وطلبه في متصفحه لمتابعته لاحقاً
-    saveGuestInfo({ name, phone });
-    saveOrder({ id: data, restaurantId: id, restaurantName: restaurant.name, createdAt: new Date().toISOString() });
     try {
-      sessionStorage.removeItem(`cart:${id}`);
-    } catch {}
-    router.push(`/order/${data}`);
+      // طلب سريع: إن لم توجد جلسة ننشئ جلسة ضيف تلقائياً (بدون حساب)
+      const { data: sess } = await withTimeout(supabase.auth.getSession());
+      if (!sess.session) {
+        const { error: anonError } = await withTimeout(supabase.auth.signInAnonymously());
+        if (anonError) throw anonError;
+      }
+
+      const { data, error: rpcError } = await withTimeout(
+        supabase.rpc('create_order', {
+          p_restaurant_id: id,
+          p_items: lines.map((l) => ({ menu_item_id: l.id, quantity: l.qty })),
+          p_notes: notes.trim() || null,
+          p_customer_name: name,
+          p_customer_phone: phone,
+        })
+      );
+      if (rpcError) throw rpcError;
+      if (!data) throw new Error('لم يصل رقم الطلب من الخادم، حاول مرة أخرى.');
+
+      // نحفظ بيانات الزبون وطلبه في متصفحه لمتابعته لاحقاً
+      saveGuestInfo({ name, phone });
+      saveOrder({ id: data, restaurantId: id, restaurantName: restaurant.name, createdAt: new Date().toISOString() });
+      try {
+        sessionStorage.removeItem(`cart:${id}`);
+      } catch {}
+      router.push(`/order/${data}`);
+    } catch (err) {
+      console.error('checkout failed:', err);
+      setError(friendlyError(err));
+      setBusy(false);
+    }
   }
 
   if (loading) return <p className="py-12 text-center text-ink/60">جاري التحميل...</p>;
@@ -270,6 +311,7 @@ export default function RestaurantPage() {
                           <Stepper qty={cart[item.id]} onChange={(d) => change(item.id, d)} />
                         ) : (
                           <button
+                            type="button"
                             onClick={() => change(item.id, 1)}
                             disabled={closed}
                             className="rounded-full bg-pine px-4 py-1.5 text-sm font-medium text-white hover:bg-pine-dark disabled:opacity-40"
@@ -288,7 +330,7 @@ export default function RestaurantPage() {
 
         {/* السلة على الشاشات الكبيرة */}
         <aside className="hidden lg:block">
-          <div className="sticky top-20 max-h-[calc(100vh-6rem)] rounded-2xl border border-line bg-white p-4">
+          <div className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto rounded-2xl border border-line bg-white p-4">
             <CartPanel {...panelProps} />
           </div>
         </aside>
@@ -298,6 +340,7 @@ export default function RestaurantPage() {
       {count > 0 && !sheetOpen && (
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper p-3 lg:hidden">
           <button
+            type="button"
             onClick={() => setSheetOpen(true)}
             className="flex w-full items-center justify-between rounded-xl bg-pine px-4 py-3 font-bold text-white"
           >
@@ -313,7 +356,7 @@ export default function RestaurantPage() {
             className="max-h-[85vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5"
             onClick={(e) => e.stopPropagation()}
           >
-            <button onClick={() => setSheetOpen(false)} className="mb-2 text-sm text-ink/60">
+            <button type="button" onClick={() => setSheetOpen(false)} className="mb-2 text-sm text-ink/60">
               إغلاق
             </button>
             <CartPanel {...panelProps} />
