@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import RoleGuard from '@/components/RoleGuard';
+import PartnerRequestsPanel from '@/components/PartnerRequestsPanel';
 import { formatDateTime, formatPrice, STATUS_LABELS } from '@/lib/format';
 
 const field = 'w-full rounded-xl border border-line bg-white px-3 py-2.5 outline-none focus:border-pine';
@@ -88,6 +89,17 @@ function AdminPanel() {
 
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="المطاعم" value={stats?.restaurants_total ?? '—'} hint={stats ? `${stats.restaurants_active} مفعّل` : ''} />
+  <PartnerRequestsPanel
+  onSelectPartner={(req) =>
+    setForm({
+      ...emptyForm,
+      name: req.restaurant_name || '',
+      branch_name: req.branch_name || '',
+      city: req.city || '',
+      address: req.notes || '',
+    })
+  }
+/>
         <Stat label="إجمالي الطلبات" value={stats?.orders_total ?? '—'} />
         <Stat label="الطلبات المكتملة" value={stats?.orders_completed ?? '—'} />
         <Stat label="إجمالي المبيعات" value={stats ? formatPrice(stats.sales_total) : '—'} hint="من الطلبات المكتملة" />
