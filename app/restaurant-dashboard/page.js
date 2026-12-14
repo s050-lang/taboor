@@ -7,7 +7,7 @@ import RoleGuard from '@/components/RoleGuard';
 import OrdersPanel from '@/components/OrdersPanel';
 import MenuManager from '@/components/MenuManager';
 import QrPanel from '@/components/QrPanel';
-
+import TableQrGenerator from '@/components/TableQrGenerator';
 function Dashboard() {
   const { user } = useAuth();
   const [restaurants, setRestaurants] = useState([]);
@@ -128,7 +128,12 @@ function Dashboard() {
 
       {tab === 'orders' && <OrdersPanel restaurantId={rid} />}
       {tab === 'menu' && <MenuManager restaurantId={rid} />}
-      {tab === 'qr' && <QrPanel restaurant={restaurant} />}
+      {tab === 'qr' && (
+  <div className="space-y-6">
+    <TableQrGenerator restaurant={restaurant} />
+    <QrPanel restaurant={restaurant} />
+  </div>
+)}}
     </div>
   );
 }
