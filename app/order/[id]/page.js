@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/components/AuthProvider';
 import { formatPrice, ORDER_STEPS } from '@/lib/format';
-
+import ReorderButton from '@/components/ReorderButton';
 const CANCELLABLE = ['pending', 'preparing'];
 
 export default function OrderPage() {
@@ -148,7 +148,14 @@ export default function OrderPage() {
           <span>{formatPrice(order.total)}</span>
         </div>
       </section>
-
+{(order.status === 'completed' || order.status === 'cancelled') && (
+  <ReorderButton
+    restaurantId={order.restaurant_id}
+    items={order.order_items}
+    customerName={order.customer_name}
+    customerPhone={order.customer_phone}
+  />
+)}
       {/* إلغاء الطلب: مفعّل في pending/preparing فقط */}
       {(canCancel || tooLate) && (
         <div className="mt-4">
