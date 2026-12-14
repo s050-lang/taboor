@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { formatDateTime, formatPrice, normalizePhone, STATUS_LABELS } from '@/lib/format';
-
+import OrderSoundAlert from './OrderSoundAlert';
 const NEXT_STEP = {
   pending: { to: 'preparing', label: 'بدء التحضير' },
   preparing: { to: 'ready_for_pickup', label: 'جاهز للاستلام' },
@@ -116,6 +116,7 @@ export default function OrdersPanel({ restaurantId }) {
         >
           السابقة
         </button>
+            <OrderSoundAlert pendingIds={orders.filter((o) => o.status === 'pending').map((o) => o.id)} />
       </div>
 
       {error && <p className="mb-3 rounded-lg bg-danger/10 p-3 text-sm text-danger">{error}</p>}
