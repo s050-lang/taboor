@@ -4,7 +4,12 @@
 
 @layer base {
   body {
-    @apply bg-paper font-sans text-ink antialiased;
+    @apply bg-paper font-sans text-ink antialiased leading-relaxed;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply leading-snug;
   }
   :focus-visible {
     outline: 2px solid #EA580C;

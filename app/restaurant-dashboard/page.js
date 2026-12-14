@@ -6,6 +6,7 @@ import { useAuth } from '@/components/AuthProvider';
 import RoleGuard from '@/components/RoleGuard';
 import OrdersPanel from '@/components/OrdersPanel';
 import MenuManager from '@/components/MenuManager';
+import QrPanel from '@/components/QrPanel';
 
 function Dashboard() {
   const { user } = useAuth();
@@ -82,6 +83,7 @@ function Dashboard() {
         {[
           ['orders', 'الطلبات'],
           ['menu', 'المنيو'],
+          ['qr', 'رمز QR'],
         ].map(([key, label]) => (
           <button
             key={key}
@@ -95,7 +97,9 @@ function Dashboard() {
         ))}
       </div>
 
-      {tab === 'orders' ? <OrdersPanel restaurantId={rid} /> : <MenuManager restaurantId={rid} />}
+      {tab === 'orders' && <OrdersPanel restaurantId={rid} />}
+      {tab === 'menu' && <MenuManager restaurantId={rid} />}
+      {tab === 'qr' && <QrPanel restaurant={restaurant} />}
     </div>
   );
 }

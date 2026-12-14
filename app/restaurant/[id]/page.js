@@ -4,9 +4,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/components/AuthProvider';
-import { formatPrice } from '@/lib/format';
+import { formatPrice, normalizePhone } from '@/lib/format';
+import { getGuestInfo, saveGuestInfo, saveOrder } from '@/lib/guest';
 
-function CartPanel({ lines, total, notes, setNotes, change, onCheckout, busy, error, closed }) {
+const inputClass = 'w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none focus:border-pine';
+
+function CartPanel({ lines, total, notes, setNotes, customer, setCustomer, change, onCheckout, busy, error, closed }) {
   return (
     <div className="flex h-full flex-col">
       <h2 className="font-display text-xl font-bold">سلتك</h2>
@@ -27,12 +30,35 @@ function CartPanel({ lines, total, notes, setNotes, change, onCheckout, busy, er
             ))}
           </ul>
 
+          <div className="mt-3 space-y-2">
+            <input
+              className={inputClass}
+              placeholder="الاسم"
+              autoComplete="name"
+              maxLength={60}
+              value={customer.name}
+              onChange={(e) => setCustomer({ ...customer, name: e.target.value })}
+            />
+            <input
+              className={inputClass}
+              placeholder="رقم الجوال (05xxxxxxxx)"
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel"
+              maxLength={14}
+              dir="ltr"
+              value={customer.phone}
+              onChange={(e) => setCustomer({ ...customer, phone: e.target.value })}
+            />
+            <p className="text-xs text-ink/60">لا حاجة لإنشاء حساب. اسمك وجوالك فقط ليعرف المطعم طلبك.</p>
+          </div>
+
           <textarea
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="ملاحظات للمطعم (اختياري)"
             rows={2}
-            className="mt-3 w-full resize-none rounded-xl border border-line bg-white p-3 text-sm outline-none focus:border-pine"
+            className="mt-2 w-full resize-none rounded-xl border border-line bg-white p-3 text-sm outline-none focus:border-pine"
           />
 
           <div className="mt-4 flex items-center justify-between text-lg font-bold">
@@ -73,13 +99,14 @@ function Stepper({ qty, onChange }) {
 export default function RestaurantPage() {
   const { id } = useParams();
   const router = useRouter();
-  const { user } = useAuth();
+  const { profile } = useAuth();
 
   const [restaurant, setRestaurant] = useState(null);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [cart, setCart] = useState({}); // { menuItemId: quantity }
   const [notes, setNotes] = useState('');
+  const [customer, setCustomer] = useState({ name: '', phone: '' });
   const [sheetOpen, setSheetOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -97,7 +124,17 @@ export default function RestaurantPage() {
     load();
   }, [id]);
 
-  // حفظ السلة مؤقتاً حتى لا تضيع عند الذهاب لتسجيل الدخول
+  // تعبئة الاسم والجوال من المتصفح (آخر طلب) أو من الحساب إن وُجد
+  useEffect(() => {
+    const saved = getGuestInfo();
+    setCustomer((c) => ({ name: c.name || saved.name, phone: c.phone || saved.phone }));
+  }, []);
+  useEffect(() => {
+    if (!profile) return;
+    setCustomer((c) => ({ name: c.name || profile.full_name || '', phone: c.phone || profile.phone || '' }));
+  }, [profile]);
+
+  // حفظ السلة مؤقتاً حتى لا تضيع عند تحديث الصفحة
   useEffect(() => {
     try {
       const saved = sessionStorage.getItem(`cart:${id}`);
@@ -137,22 +174,42 @@ export default function RestaurantPage() {
   }, [items]);
 
   async function checkout() {
-    if (!user) {
-      router.push(`/login?next=/restaurant/${id}`);
-      return;
-    }
-    setBusy(true);
     setError('');
+    const name = customer.name.trim();
+    const phone = normalizePhone(customer.phone);
+    if (name.length < 2) return setError('اكتب اسمك من فضلك.');
+    if (!/^05[0-9]{8}$/.test(phone)) return setError('رقم الجوال غير صحيح. مثال: 0512345678');
+
+    setBusy(true);
+
+    // طلب سريع: إن لم توجد جلسة ننشئ جلسة ضيف تلقائياً (بدون حساب)
+    const { data: sess } = await supabase.auth.getSession();
+    if (!sess.session) {
+      const { error: anonError } = await supabase.auth.signInAnonymously();
+      if (anonError) {
+        console.error(anonError);
+        setError('تعذّر بدء الطلب، حاول مرة أخرى.');
+        setBusy(false);
+        return;
+      }
+    }
+
     const { data, error } = await supabase.rpc('create_order', {
       p_restaurant_id: id,
       p_items: lines.map((l) => ({ menu_item_id: l.id, quantity: l.qty })),
       p_notes: notes.trim() || null,
+      p_customer_name: name,
+      p_customer_phone: phone,
     });
     if (error) {
       setError(error.message);
       setBusy(false);
       return;
     }
+
+    // نحفظ بيانات الزبون وطلبه في متصفحه لمتابعته لاحقاً
+    saveGuestInfo({ name, phone });
+    saveOrder({ id: data, restaurantId: id, restaurantName: restaurant.name, createdAt: new Date().toISOString() });
     try {
       sessionStorage.removeItem(`cart:${id}`);
     } catch {}
@@ -163,7 +220,7 @@ export default function RestaurantPage() {
   if (!restaurant) return <p className="py-12 text-center text-ink/60">المطعم غير موجود.</p>;
 
   const closed = !restaurant.is_open;
-  const panelProps = { lines, total, notes, setNotes, change, onCheckout: checkout, busy, error, closed };
+  const panelProps = { lines, total, notes, setNotes, customer, setCustomer, change, onCheckout: checkout, busy, error, closed };
 
   return (
     <div>
