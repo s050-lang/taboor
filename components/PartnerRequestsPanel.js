@@ -53,8 +53,8 @@ export default function PartnerRequestsPanel({ onSelectPartner }) {
   );
 
 return 'https://wa.me' + '/' + digits + '?text=' + text;
-}
-}
+
+
   return (
     <section className="space-y-3">
       <div className="flex items-center justify-between">
