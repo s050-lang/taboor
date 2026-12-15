@@ -1,23 +1,38 @@
-function makeFoodCardSvg(emoji, bgHex) {
+import { NextResponse } from 'next/server';
+
+function makeFoodCardSvg(emoji, startHex, endHex, badgeText) {
   const ns = 'http://' + ['www', 'w3', 'org'].join('.') + '/2000/svg';
-  const svg = `<svg xmlns="${ns}" width="300" height="300" viewBox="0 0 300 300"><rect width="300" height="300" rx="24" fill="${bgHex}"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-size="130">${emoji}</text></svg>`;
+  const svg = [
+    `<svg xmlns="${ns}" width="400" height="400" viewBox="0 0 400 400">`,
+    '<defs>',
+    `<linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">`,
+    `<stop offset="0%" stop-color="${startHex}"/>`,
+    `<stop offset="100%" stop-color="${endHex}"/>`,
+    '</linearGradient>',
+    '</defs>',
+    '<rect width="400" height="400" rx="36" fill="url(#bg)"/>',
+    '<circle cx="200" cy="185" r="105" fill="#FFFFFF" fill-opacity="0.55"/>',
+    `<text x="200" y="198" dominant-baseline="middle" text-anchor="middle" font-size="135">${emoji}</text>`,
+    `<text x="200" y="340" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="24" fill="#333333" opacity="0.75">${badgeText}</text>`,
+    '</svg>',
+  ].join('');
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
 const FOOD_CARDS = {
-  broasted: makeFoodCardSvg('🍗', '#FFF3E0'),
-  burger: makeFoodCardSvg('🍔', '#FBE9E7'),
-  sandwich: makeFoodCardSvg('🌯', '#FFF8E1'),
-  fries: makeFoodCardSvg('🍟', '#FFFDE7'),
-  sauce: makeFoodCardSvg('🥣', '#F3E5F5'),
-  salad: makeFoodCardSvg('🥗', '#E8F5E9'),
-  bread: makeFoodCardSvg('🫓', '#EFEBE9'),
-  pizza: makeFoodCardSvg('🍕', '#FFEBEE'),
-  grill: makeFoodCardSvg('🍢', '#FBE9E7'),
-  rice: makeFoodCardSvg('🍛', '#FFF8E1'),
-  drink: makeFoodCardSvg('🥤', '#E1F5FE'),
-  dessert: makeFoodCardSvg('🍰', '#FCE4EC'),
-  default: makeFoodCardSvg('🍽️', '#F5F5F5'),
+  broasted: makeFoodCardSvg('🍗', '#FFE0B2', '#FFB74D', 'بروستد مقرمش'),
+  burger: makeFoodCardSvg('🍔', '#FFCCBC', '#FF8A65', 'برجر طازج'),
+  sandwich: makeFoodCardSvg('🌯', '#FFF9C4', '#FFF176', 'ساندوتش'),
+  fries: makeFoodCardSvg('🍟', '#FFF59D', '#FFD54F', 'بطاطس مقلية'),
+  sauce: makeFoodCardSvg('🥣', '#E1BEE7', '#CE93D8', 'صوصات'),
+  salad: makeFoodCardSvg('🥗', '#C8E6C9', '#81C784', 'سلطات طازجة'),
+  bread: makeFoodCardSvg('🫓', '#D7CCC8', '#BCAAA4', 'مخبوزات'),
+  pizza: makeFoodCardSvg('🍕', '#FFCDD2', '#E57373', 'بيتزا'),
+  grill: makeFoodCardSvg('🍢', '#FFCCBC', '#FF7043', 'مشويات'),
+  rice: makeFoodCardSvg('🍛', '#FFE082', '#FFD54F', 'أرز ووجبات'),
+  drink: makeFoodCardSvg('🥤', '#B3E5FC', '#4FC3F7', 'مشروبات باردة'),
+  dessert: makeFoodCardSvg('🍰', '#F8BBD0', '#F06292', 'حلويات'),
+  default: makeFoodCardSvg('🍽️', '#E0F2F1', '#80CBC4', 'وجبة مميزة'),
 };
 
 function convertArabicDigits(str) {
@@ -71,13 +86,13 @@ export async function POST(req) {
 استخرج جميع أصناف الطعام والمشروبات وأسعارها من النص التالي وأعدها بصيغة JSON Array فقط بدون أي نص إضافي.
 قواعد مهمة جداً:
 1. ابحث بدقة عن الرقم الموجود بجانب أو تحت اسم كل وجبة (سواء كان مكتوباً بجانب ريال، ر.س، SAR، أو رقم منفرد يمثل السعر).
-2. إذا لم يذكر سعر واضح للوجبة، ضع السعر التقديري المعتاد أو 0.
+2. تجاهل الروابط، القوائم الجانبية للموقع، حقوق النشر، وأرقام الهواتف. استخرج الوجبات والمشروبات فقط.
 3. كل عنصر يجب أن يحتوي على الحقول التالية بالضبط:
-- "name": اسم الصنف بالعربية (نص)
+- "name": اسم الصنف بالعربية بشكل نظيف ومرتب
 - "image_key": اختر الكلمة الأنسب للصنف من القائمة التالية فقط: [${validKeys}]
 - "price": السعر كرقم عشري أو صحيح فقط بدون عملة (مثال: 25 أو 18.5)
 - "category": التصنيف بالعربية (مثال: وجبات رئيسية، مقبلات، صوصات، مشروبات)
-- "description": وصف مختصر للصنف إن وجد أو نص فارغ ""
+- "description": وصف مختصر وجذاب للصنف بالعربية إن وجد في النص أو نص فارغ ""
 
 النص:
 ${sourceContent}
@@ -118,17 +133,19 @@ ${sourceContent}
     const textOutput = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
     const rawItems = JSON.parse(textOutput);
 
-    const items = (Array.isArray(rawItems) ? rawItems : []).map((item) => {
-      const key = String(item.image_key || '').trim();
-      const numericPrice = parseFloat(convertArabicDigits(String(item.price || '0')).replace(/[^\d.]/g, '')) || 0;
-      return {
-        name: String(item.name || '').trim(),
-        price: numericPrice,
-        category: String(item.category || '').trim(),
-        description: String(item.description || '').trim(),
-        image_url: FOOD_CARDS[key] || FOOD_CARDS.default,
-      };
-    });
+    const items = (Array.isArray(rawItems) ? rawItems : [])
+      .map((item) => {
+        const key = String(item.image_key || '').trim();
+        const numericPrice = parseFloat(convertArabicDigits(String(item.price || '0')).replace(/[^\d.]/g, '')) || 0;
+        return {
+          name: String(item.name || '').trim(),
+          price: numericPrice,
+          category: String(item.category || '').trim() || 'وجبات رئيسية',
+          description: String(item.description || '').trim(),
+          image_url: FOOD_CARDS[key] || FOOD_CARDS.default,
+        };
+      })
+      .filter((item) => item.name.length > 1);
 
     return NextResponse.json({ items });
   } catch (err) {
