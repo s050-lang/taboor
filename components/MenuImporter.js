@@ -1,163 +1,240 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { formatPrice } from '@/lib/format';
-import MenuImporter from './MenuImporter';
-const field = 'w-full rounded-xl border border-line bg-white px-3 py-2.5 outline-none focus:border-pine';
-const empty = { name: '', category: '', description: '', price: '', image_url: '' };
 
-function MenuRow({ item, onUpdate, onDelete }) {
-  const [price, setPrice] = useState(String(item.price));
-  const dirty = Number(price) !== Number(item.price) && price !== '' && Number(price) >= 0;
-
-  return (
-    <li className={`flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-white p-3 ${item.is_available ? '' : 'opacity-60'}`}>
-      {item.image_url && <img src={item.image_url} alt="" className="h-14 w-14 rounded-lg object-cover" />}
-      <div className="min-w-[8rem] flex-1">
-        <p className="font-bold">{item.name}</p>
-        <p className="text-xs text-ink/60">{item.category || 'بدون تصنيف'}</p>
-      </div>
-
-      <div className="flex items-center gap-2">
-        <input
-          type="number"
-          min="0"
-          step="0.5"
-          value={price}
-          onChange={(e) => setPrice(e.target.value)}
-          className="w-24 rounded-lg border border-line px-2 py-1.5 text-center"
-          aria-label="السعر"
-          dir="ltr"
-        />
-        <span className="text-xs text-ink/60">ر.س</span>
-        {dirty && (
-          <button
-            onClick={() => onUpdate(item.id, { price: Number(price) })}
-            className="rounded-lg bg-pine px-3 py-1.5 text-sm font-medium text-white"
-          >
-            حفظ
-          </button>
-        )}
-      </div>
-
-      <button
-        onClick={() => onUpdate(item.id, { is_available: !item.is_available })}
-        className={`rounded-full px-3 py-1.5 text-sm font-medium ${
-          item.is_available ? 'bg-pine-soft text-pine' : 'bg-line text-ink/60'
-        }`}
-      >
-        {item.is_available ? 'متوفرة' : 'غير متوفرة'}
-      </button>
-
-      <button onClick={() => window.confirm(`حذف "${item.name}"؟`) && onDelete(item.id)} className="text-sm text-danger underline">
-        حذف
-      </button>
-    </li>
-  );
-}
-
-export default function MenuManager({ restaurantId }) {
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState(empty);
-  const [busy, setBusy] = useState(false);
+export default function MenuImporter({ restaurantId, onImported }) {
+  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState('url');
+  const [url, setUrl] = useState('');
+  const [rawText, setRawText] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [previewItems, setPreviewItems] = useState([]);
 
-  const load = useCallback(async () => {
-    const { data } = await supabase
-      .from('menu_items')
-      .select('*')
-      .eq('restaurant_id', restaurantId)
-      .order('category', { nullsFirst: false })
-      .order('name');
-    setItems(data || []);
-    setLoading(false);
-  }, [restaurantId]);
-
-  useEffect(() => {
-    setLoading(true);
-    load();
-  }, [load]);
-
-  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
-
-  async function addItem(e) {
+  async function handleExtract(e) {
     e.preventDefault();
-    setBusy(true);
+    setLoading(true);
     setError('');
-    const { error } = await supabase.from('menu_items').insert({
-      restaurant_id: restaurantId,
-      name: form.name.trim(),
-      category: form.category.trim() || null,
-      description: form.description.trim() || null,
-      price: Number(form.price),
-      image_url: form.image_url.trim() || null,
-    });
-    if (error) setError('تعذّرت إضافة الوجبة، تأكد من البيانات.');
-    else {
-      setForm(empty);
-      await load();
+    setPreviewItems([]);
+
+    try {
+      const res = await fetch('/api/import-menu', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          url: mode === 'url' ? url.trim() : '',
+          rawText: mode === 'text' ? rawText.trim() : '',
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || 'تعذّر تحليل المنيو.');
+      } else if (!data.items || data.items.length === 0) {
+        setError('لم يتم العثور على أصناف واضحة. جرّب لصق نص المنيو مباشرة.');
+      } else {
+        setPreviewItems(
+          data.items.map((item, idx) => ({
+            id: idx,
+            name: String(item.name || '').trim(),
+            price: Number(item.price) || 0,
+            category: String(item.category || '').trim(),
+            description: String(item.description || '').trim(),
+            image_url: String(item.image_url || '').trim(),
+            selected: true,
+          }))
+        );
+      }
+    } catch {
+      setError('حدث خطأ في الاتصال بالخادم.');
+    } finally {
+      setLoading(false);
     }
-    setBusy(false);
   }
 
-  async function updateItem(id, patch) {
-    setError('');
-    const { error } = await supabase.from('menu_items').update(patch).eq('id', id);
-    if (error) setError('تعذّر حفظ التعديل.');
-    else setItems((list) => list.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+  function updatePreviewItem(id, patch) {
+    setPreviewItems((list) => list.map((item) => (item.id === id ? { ...item, ...patch } : item)));
   }
 
-  async function deleteItem(id) {
+  async function handleSaveAll() {
+    const selected = previewItems.filter((i) => i.selected && i.name);
+    if (selected.length === 0) {
+      setError('اختر صنفاً واحداً على الأقل للحفظ.');
+      return;
+    }
+
+    setSaving(true);
     setError('');
-    const { error } = await supabase.from('menu_items').delete().eq('id', id);
-    if (error) setError('تعذّر حذف الوجبة.');
-    else setItems((list) => list.filter((i) => i.id !== id));
+
+    const rows = selected.map((item) => ({
+      restaurant_id: restaurantId,
+      name: item.name,
+      category: item.category || null,
+      description: item.description || null,
+      price: Number(item.price) || 0,
+      image_url: item.image_url || null,
+    }));
+
+    const { error: insertErr } = await supabase.from('menu_items').insert(rows);
+    setSaving(false);
+
+    if (insertErr) {
+      setError(`تعذّر حفظ الأصناف: ${insertErr.message}`);
+    } else {
+      setPreviewItems([]);
+      setUrl('');
+      setRawText('');
+      setOpen(false);
+      if (onImported) await onImported();
+    }
+  }
+
+  if (!open) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-pine/30 bg-pine/5 p-4">
+        <div>
+          <h3 className="font-display text-base font-bold text-pine">✨ استيراد المنيو بالذكاء الاصطناعي</h3>
+          <p className="text-xs text-ink/70">أضف جميع أصناف مطعمك وأسعارها تلقائياً من رابط المنيو أو النص في ثوانٍ.</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="rounded-xl bg-pine px-4 py-2 text-sm font-bold text-white hover:bg-pine-dark"
+        >
+          استيراد من رابط أو نص
+        </button>
+      </div>
+    );
   }
 
   return (
-<div className="space-y-6">
-      <MenuImporter restaurantId={restaurantId} onImported={load} />
-      <div className="grid gap-8 lg:grid-cols-[320px_1fr]">  
-    <form onSubmit={addItem} className="h-fit space-y-3 rounded-2xl border border-line bg-white p-4">
-        <h2 className="font-display text-xl font-bold">إضافة وجبة جديدة</h2>
-        <input className={field} placeholder="اسم الوجبة" required value={form.name} onChange={set('name')} />
-        <input className={field} placeholder="التصنيف (مثال: مشويات)" value={form.category} onChange={set('category')} />
-        <textarea className={field} placeholder="الوصف" rows={2} value={form.description} onChange={set('description')} />
-        <input
-          className={field}
-          placeholder="السعر بالريال"
-          type="number"
-          min="0"
-          step="0.5"
-          required
-          value={form.price}
-          onChange={set('price')}
-          dir="ltr"
-        />
-        <input className={field} placeholder="رابط الصورة (اختياري)" type="url" value={form.image_url} onChange={set('image_url')} dir="ltr" />
-        {error && <p className="rounded-lg bg-danger/10 p-2 text-sm text-danger">{error}</p>}
-        <button disabled={busy} className="w-full rounded-xl bg-pine py-2.5 font-bold text-white hover:bg-pine-dark disabled:opacity-60">
-          {busy ? 'جاري الإضافة...' : 'إضافة الوجبة'}
+    <div className="space-y-4 rounded-2xl border border-pine/40 bg-white p-5 shadow-sm">
+      <div className="flex items-center justify-between">
+        <h3 className="font-display text-lg font-bold text-pine">✨ استيراد المنيو بالذكاء الاصطناعي</h3>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="text-xs font-bold text-ink/50 hover:text-ink underline"
+        >
+          إغلاق
+        </button>
+      </div>
+
+      <div className="flex gap-2 border-b border-line pb-2 text-xs font-bold">
+        <button
+          type="button"
+          onClick={() => {
+            setMode('url');
+            setError('');
+          }}
+          className={`rounded-lg px-3 py-1.5 ${mode === 'url' ? 'bg-pine text-white' : 'bg-line/50 text-ink/70'}`}
+        >
+          عبر رابط المنيو (URL)
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setMode('text');
+            setError('');
+          }}
+          className={`rounded-lg px-3 py-1.5 ${mode === 'text' ? 'bg-pine text-white' : 'bg-line/50 text-ink/70'}`}
+        >
+          عبر لصق نص المنيو
+        </button>
+      </div>
+
+      <form onSubmit={handleExtract} className="space-y-3">
+        {mode === 'url' ? (
+          <input
+            type="url"
+            required
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder="https://example.com"
+            className="w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none focus:border-pine"
+            dir="ltr"
+          />
+        ) : (
+          <textarea
+            rows={4}
+            required
+            value={rawText}
+            onChange={(e) => setRawText(e.target.value)}
+            placeholder="الصق هنا قائمة الطعام والأسعار (مثال: بروستد حراق 24 ريال، مسحب عادي 22 ريال...)"
+            className="w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none focus:border-pine"
+          />
+        )}
+
+        {error && <p className="rounded-lg bg-danger/10 p-2.5 text-xs text-danger">{error}</p>}
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="rounded-xl bg-pine px-5 py-2.5 text-sm font-bold text-white hover:bg-pine-dark disabled:opacity-60"
+        >
+          {loading ? 'جاري التحليل بالذكاء الاصطناعي...' : 'استخراج الأصناف تلقائياً'}
         </button>
       </form>
 
-      <div>
-        <h2 className="mb-3 font-display text-xl font-bold">وجبات المنيو ({items.length})</h2>
-        {loading && <p className="text-ink/60">جاري التحميل...</p>}
-        {!loading && items.length === 0 && (
-          <p className="rounded-xl border border-dashed border-line p-8 text-center text-ink/60">
-            لا توجد وجبات بعد. أضف أول وجبة من النموذج.
-          </p>
-        )}
-        <ul className="space-y-3">
-          {items.map((item) => (
-            <MenuRow key={item.id} item={item} onUpdate={updateItem} onDelete={deleteItem} />
-          ))}
-        </ul>
-      </div>
+      {previewItems.length > 0 && (
+        <div className="space-y-3 border-t border-line pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-bold text-ink">
+              تم استخراج ({previewItems.filter((i) => i.selected).length}) صنف — راجعها قبل الاعتماد:
+            </p>
+            <button
+              type="button"
+              onClick={handleSaveAll}
+              disabled={saving}
+              className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+            >
+              {saving ? 'جاري الإضافة...' : '✓ اعتماد وإضافة الكل للمنيو'}
+            </button>
+          </div>
+
+          <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
+            {previewItems.map((item) => (
+              <div
+                key={item.id}
+                className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-cream/30 p-2.5 text-xs"
+              >
+                <input
+                  type="checkbox"
+                  checked={item.selected}
+                  onChange={(e) => updatePreviewItem(item.id, { selected: e.target.checked })}
+                  className="h-4 w-4 accent-pine"
+                />
+                <input
+                  type="text"
+                  value={item.name}
+                  onChange={(e) => updatePreviewItem(item.id, { name: e.target.value })}
+                  placeholder="اسم الصنف"
+                  className="min-w-[140px] flex-1 rounded-lg border border-line bg-white px-2 py-1 font-bold"
+                />
+                <input
+                  type="text"
+                  value={item.category}
+                  onChange={(e) => updatePreviewItem(item.id, { category: e.target.value })}
+                  placeholder="التصنيف"
+                  className="w-28 rounded-lg border border-line bg-white px-2 py-1"
+                />
+                <input
+                  type="number"
+                  min="0"
+                  step="0.5"
+                  value={item.price}
+                  onChange={(e) => updatePreviewItem(item.id, { price: e.target.value })}
+                  className="w-20 rounded-lg border border-line bg-white px-2 py-1 text-center font-bold"
+                  dir="ltr"
+                />
+                <span>ر.س</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
-            </div>
   );
 }
