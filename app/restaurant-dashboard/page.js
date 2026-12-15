@@ -10,6 +10,7 @@ import QrPanel from '@/components/QrPanel';
 import TableQrGenerator from '@/components/TableQrGenerator';
 import PromoManager from '@/components/PromoManager';
 import ServiceOptionsManager from '@/components/ServiceOptionsManager';
+import RestaurantLogoUploader from '@/components/RestaurantLogoUploader';
 
 function isWithinWorkingHours(openTime, closeTime) {
   if (!openTime || !closeTime) return false;
@@ -99,15 +100,18 @@ function Dashboard() {
   return (
     <div>
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          {restaurants.length > 1 ? (
-            <select value={rid} onChange={(e) => setRid(e.target.value)} className="rounded-xl border border-line bg-white px-3 py-2 font-display text-xl font-bold">
-              {restaurants.map((r) => <option key={r.id} value={r.id}>{r.name} {r.branch_name ? `— ${r.branch_name}` : ''}</option>)}
-            </select>
-          ) : (
-            <h1 className="font-display text-2xl font-bold">{restaurant.name}{restaurant.branch_name && <span className="text-ink/60"> — {restaurant.branch_name}</span>}</h1>
-          )}
-          {!restaurant.is_active && <p className="mt-1 text-sm text-danger">هذا المطعم موقوف من إدارة المنصة.</p>}
+        <div className="flex items-center gap-3">
+          <RestaurantLogoUploader restaurant={restaurant} onUpdated={(url) => updateLocalField('logo_url', url)} />
+          <div>
+            {restaurants.length > 1 ? (
+              <select value={rid} onChange={(e) => setRid(e.target.value)} className="rounded-xl border border-line bg-white px-3 py-2 font-display text-xl font-bold">
+                {restaurants.map((r) => <option key={r.id} value={r.id}>{r.name} {r.branch_name ? `— ${r.branch_name}` : ''}</option>)}
+              </select>
+            ) : (
+              <h1 className="font-display text-2xl font-bold">{restaurant.name}{restaurant.branch_name && <span className="text-ink/60"> — {restaurant.branch_name}</span>}</h1>
+            )}
+            {!restaurant.is_active && <p className="mt-1 text-sm text-danger">هذا المكان موقوف من إدارة المنصة.</p>}
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <a href={`/screen/${rid}`} target="_blank" rel="noopener noreferrer" className="rounded-full border border-line bg-white px-4 py-2 text-sm font-bold text-ink hover:bg-cream transition">📺 شاشة الطلبات (TV)</a>
