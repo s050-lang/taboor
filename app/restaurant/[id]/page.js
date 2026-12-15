@@ -10,7 +10,6 @@ import { submitCustomerOrder } from '@/lib/checkoutOrder';
 import CartPanel from '@/components/CartPanel';
 import ItemOptionsModal from '@/components/ItemOptionsModal';
 import CustomerMenuList from '@/components/CustomerMenuList';
-import TableServiceBar from '@/components/TableServiceBar';
 
 export default function RestaurantPage() {
   const { id } = useParams();
@@ -207,7 +206,6 @@ export default function RestaurantPage() {
         </div>
       )}
 
-      <TableServiceBar restaurant={restaurant} initialTable={tableNumber} onTableChange={setTableNumber} />
 
       <ItemOptionsModal
         item={modalItem}
