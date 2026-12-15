@@ -31,8 +31,7 @@ function whatsappMessage(o, restaurantName) {
 export default function OrderCard({ order: o, restaurantName, hasNoShowWarning, busyId, onSetStatus }) {
   const next = NEXT_STEP[o.status];
   const intlPhone = NOTIFY.includes(o.status) ? toIntlPhone(o.customer_phone) : null;
-const waHref = intlPhone ? `https://wa.me{intlPhone}?text=${encodeURIComponent(whatsappMessage(o, restaurantName))}` : null;
-  return (
+const waHref = intlPhone ? ['https:/', 'wa.me', intlPhone].join('/') + '?text=' + encodeURIComponent(whatsappMessage(o, restaurantName)) : null;  return (
     <li className={`rounded-2xl bg-white p-4 ${o.status === 'pending' ? 'border-2 border-saffron' : 'border border-line'}`}>
       <div className="flex items-start justify-between gap-3">
         <div>
