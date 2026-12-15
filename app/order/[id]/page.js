@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useEffect, useState } from 'react';
@@ -8,6 +9,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { formatPrice, ORDER_STEPS } from '@/lib/format';
 import ReorderButton from '@/components/ReorderButton';
 import OrderRatingBox from '@/components/OrderRatingBox';
+import OrderTableServiceBox from '@/components/OrderTableServiceBox';
 
 const CANCELLABLE = ['pending', 'preparing'];
 
@@ -23,7 +25,7 @@ export default function OrderPage() {
   async function fetchOrder() {
     const { data } = await supabase
       .from('orders')
-      .select('*, restaurants(name, branch_name, address, city), order_items(*)')
+      .select('*, restaurants(name, branch_name, address, city, service_options), order_items(*)')
       .eq('id', id)
       .maybeSingle();
     setOrder(data);
@@ -72,6 +74,8 @@ export default function OrderPage() {
   const cancelled = order.status === 'cancelled';
   const currentIndex = ORDER_STEPS.findIndex((s) => s.key === order.status);
   const canCancel = CANCELLABLE.includes(order.status);
+  const tableMatch = order.notes?.match(/طاولة رقم:\s*([^\s—]+)/);
+  const detectedTable = tableMatch ? tableMatch[1] : '';
 
   return (
     <div className="mx-auto max-w-xl">
@@ -126,10 +130,14 @@ export default function OrderPage() {
           </div>
         )}
         <div className="mt-3 flex justify-between border-t border-line pt-3 font-bold">
-          <span>الإجمالي (الدفع عند الاستلام)</span>
+          <span>الإجمالي</span>
           <span>{formatPrice(order.total)}</span>
         </div>
       </section>
+
+      {!cancelled && (
+        <OrderTableServiceBox restaurantId={order.restaurant_id} restaurant={r} initialTable={detectedTable} />
+      )}
 
       {(order.status === 'completed' || order.status === 'cancelled') && (
         <ReorderButton restaurantId={order.restaurant_id} items={order.order_items} customerName={order.customer_name} customerPhone={order.customer_phone} />
@@ -145,7 +153,7 @@ export default function OrderPage() {
 
       <div className="mt-6 flex gap-4">
         <Link href="/orders" className="text-pine underline">كل طلباتي</Link>
-        <Link href="/" className="text-pine underline">العودة للمطاعم</Link>
+        <Link href="/" className="text-pine underline">العودة للقائمة</Link>
       </div>
     </div>
   );
