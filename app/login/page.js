@@ -23,6 +23,12 @@ function LoginForm() {
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
+  async function finalizePartnerSession(cleanPhone) {
+    await supabase.rpc('complete_partner_onboarding', { p_phone: cleanPhone });
+    await supabase.auth.refreshSession();
+    window.location.href = next === '/' ? '/restaurant-dashboard' : next;
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
@@ -51,12 +57,12 @@ function LoginForm() {
         email: internalEmail,
         password,
       });
-      setBusy(false);
       if (signInErr) {
+        setBusy(false);
         setError('رقم الجوال أو كلمة المرور غير صحيحة.');
         return;
       }
-      router.push(next === '/' ? '/restaurant-dashboard' : next);
+      await finalizePartnerSession(cleanPhone);
     } else if (mode === 'partner_reset') {
       const { error: resetErr } = await supabase.rpc('reset_partner_password', {
         p_phone: cleanPhone,
@@ -74,13 +80,13 @@ function LoginForm() {
         email: internalEmail,
         password,
       });
-      setBusy(false);
 
       if (autoLoginErr) {
+        setBusy(false);
         setSuccessMsg('تم تحديث كلمة المرور بنجاح! يمكنك تسجيل الدخول الآن.');
         setMode('partner_login');
       } else {
-        router.push(next === '/' ? '/restaurant-dashboard' : next);
+        await finalizePartnerSession(cleanPhone);
       }
     } else {
       const { data: restaurantName, error: verifyErr } = await supabase.rpc('verify_partner_activation', {
@@ -98,12 +104,12 @@ function LoginForm() {
         email: internalEmail,
         password,
         options: {
-          data: { full_name: restaurantName || 'شريك طابور', phone: cleanPhone },
+          data: { full_name: restaurantName || 'شريك طابور', phone: cleanPhone, role: 'restaurant' },
         },
       });
-      setBusy(false);
 
       if (signUpErr) {
+        setBusy(false);
         setError(
           signUpErr.message.includes('already registered')
             ? 'هذا الرقم مفعّل مسبقاً، اختر "تسجيل الدخول".'
@@ -113,8 +119,9 @@ function LoginForm() {
       }
 
       if (data.session) {
-        router.push(next === '/' ? '/restaurant-dashboard' : next);
+        await finalizePartnerSession(cleanPhone);
       } else {
+        setBusy(false);
         setError('تأكد من إيقاف خيار Confirm Email في إعدادات Supabase ثم جرب تسجيل الدخول.');
       }
     }
