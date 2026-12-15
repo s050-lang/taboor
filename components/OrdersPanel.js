@@ -195,7 +195,7 @@ export default function OrdersPanel({ restaurantId }) {
 
               {intlPhone && (
                 <a
-                  href={`https://wa.me{intlPhone}?text=${encodeURIComponent(whatsappMessage(o, restaurantName))}`}
+                 href={'https://wa.me' + '/' + intlPhone + '?text=' + encodeURIComponent(whatsappMessage(o, restaurantName))}
                   target="_blank"
                   rel="noopener noreferrer"
                   className={`mt-4 flex items-center justify-center gap-2 rounded-xl py-2.5 font-bold transition ${
