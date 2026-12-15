@@ -1,3 +1,4 @@
+jsx
 'use client';
 
 import { useEffect, useState } from 'react';
@@ -20,7 +21,6 @@ export default function OrderPage() {
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState('');
 
-  // حالات التقييم
   const [rating, setRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
   const [submittingRating, setSubmittingRating] = useState(false);
@@ -157,7 +157,6 @@ export default function OrderPage() {
         </>
       )}
 
-      {/* بطاقة تقييم العميل بعد اكتمال الطلب */}
       {order.status === 'completed' && (
         <section className="mt-5 rounded-2xl border border-saffron bg-saffron-soft/50 p-4">
           <h2 className="font-display text-lg font-bold text-ink">كيف كانت تجربتك مع {r?.name}؟</h2>
@@ -262,3 +261,43 @@ export default function OrderPage() {
 
       {cancelError && (
         <p role="alert" className="mt-3 rounded-lg bg-danger/10 p-3 text-sm text-danger">
+          {cancelError}
+        </p>
+      )}
+
+يُرجى استخدام الرمز البرمجي بحذر.
+كل طلباتي
+العودة للمطاعم
+{confirmOpen && (
+<div
+className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4"
+onClick={() => !cancelling && setConfirmOpen(false)}
+>
+<div
+role="dialog"
+aria-modal="true"
+aria-labelledby="cancel-title"
+className="w-full max-w-sm rounded-2xl bg-white p-6"
+onClick={(e) => e.stopPropagation()}
+>
+
+إلغاء الطلب؟
+سيتم إلغاء الطلب #{order.order_number} ولن يجهّزه المطعم. لا يمكن التراجع عن هذا الإجراء.
+<button
+type="button"
+onClick={() => setConfirmOpen(false)}
+disabled={cancelling}
+className="rounded-xl border border-line py-2.5 font-medium hover:bg-paper disabled:opacity-60"
+>
+تراجع
+
+
+{cancelling ? 'جاري الإلغاء...' : 'نعم، ألغِ الطلب'}
+
+
+
+
+)}
+
+);
+}
