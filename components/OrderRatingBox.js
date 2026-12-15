@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 
 export default function OrderRatingBox({ order, onRated }) {
@@ -8,19 +8,47 @@ export default function OrderRatingBox({ order, onRated }) {
   const [comment, setComment] = useState(order?.review_comment || '');
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(Boolean(order?.rating));
+  const [alreadyRatedBefore, setAlreadyRatedBefore] = useState(false);
+  const [errMsg, setErrMsg] = useState('');
+
+  useEffect(() => {
+    if (!order || order.rating || !order.customer_phone || !order.restaurant_id) return;
+    supabase
+      .from('orders')
+      .select('id')
+      .eq('restaurant_id', order.restaurant_id)
+      .eq('customer_phone', order.customer_phone)
+      .not('rating', 'is', null)
+      .neq('id', order.id)
+      .limit(1)
+      .then(({ data }) => {
+        if (data && data.length > 0) setAlreadyRatedBefore(true);
+      });
+  }, [order]);
 
   if (!order || order.status !== 'completed') return null;
+
+  if (alreadyRatedBefore && !saved) {
+    return (
+      <section className="mt-5 rounded-2xl border border-line bg-cream/60 p-4 text-sm text-ink/70">
+        ✓ شكراً لك، سبق وأن قمت بتقييم <strong className="text-ink">{order.restaurants?.name || 'هذا المكان'}</strong> مسبقاً.
+      </section>
+    );
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
     setBusy(true);
+    setErrMsg('');
     const { error } = await supabase.rpc('submit_order_rating', {
       p_order_id: order.id,
       p_rating: rating,
       p_comment: comment,
     });
     setBusy(false);
-    if (!error) {
+    if (error) {
+      setErrMsg('لقد قمت بتقييم هذا المكان مسبقاً بنفس رقم الجوال.');
+    } else {
       setSaved(true);
       if (onRated) onRated(rating, comment);
     }
@@ -29,7 +57,7 @@ export default function OrderRatingBox({ order, onRated }) {
   return (
     <section className="mt-5 rounded-2xl border border-saffron bg-saffron-soft/50 p-4">
       <h2 className="font-display text-lg font-bold text-ink">
-        كيف كانت تجربتك مع {order.restaurants?.name || 'المطعم'}؟
+        كيف كانت تجربتك مع {order.restaurants?.name || 'المكان'}؟
       </h2>
       {saved ? (
         <div className="mt-2 text-sm">
@@ -59,6 +87,7 @@ export default function OrderRatingBox({ order, onRated }) {
             placeholder="اكتب ملاحظتك أو رأيك في الطلب (اختياري)..."
             className="w-full rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-pine"
           />
+          {errMsg && <p className="text-xs font-bold text-danger">{errMsg}</p>}
           <button
             type="submit"
             disabled={busy}
