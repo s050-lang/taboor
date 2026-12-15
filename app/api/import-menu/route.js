@@ -27,12 +27,24 @@ export async function POST(req) {
         );
       }
       const html = await pageRes.text();
+      const baseOrigin = new URL(url).origin;
+
+      // الحفاظ على روابط الصور مع النصوص ليتمكن الذكاء الاصطناعي من ربط كل صورة بوجبتها
       sourceContent = html
         .replace(/<script[\s\S]*?<\/script>/gi, ' ')
         .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+        .replace(/<img[^>]+src=["']([^"']+)["'][^>]*>/gi, (_, src) => {
+          if (src.startsWith('data:') || src.includes('logo') || src.includes('icon')) return ' ';
+          const fullImg = src.startsWith('http')
+            ? src
+            : src.startsWith('//')
+            ? `https:${src}`
+            : `${baseOrigin}${src.startsWith('/') ? '' : '/'}${src}`;
+          return ` [IMAGE: ${fullImg}] `;
+        })
         .replace(/<[^>]+>/g, ' ')
         .replace(/\s+/g, ' ')
-        .slice(0, 35000);
+        .slice(0, 40000);
     }
 
     if (!sourceContent.trim()) {
@@ -43,9 +55,11 @@ export async function POST(req) {
 استخرج جميع أصناف الطعام والمشروبات من النص التالي وأعدها بصيغة JSON Array فقط بدون أي نص إضافي.
 كل عنصر يجب أن يحتوي على الحقول التالية بالضبط:
 - "name": اسم الصنف بالعربية (نص)
+- "english_query": اسم الصنف بالإنجليزية في كلمتين أو ثلاث لوصف الطبق (مثال: "broasted fried chicken", "crispy chicken burger", "french fries", "garlic sauce")
 - "price": السعر كرقم فقط بدون عملة (مثال: 25 أو 18.5)
 - "category": التصنيف بالعربية (مثال: وجبات رئيسية، مقبلات، مشروبات، حلويات)
 - "description": وصف مختصر للصنف إن وجد أو نص فارغ ""
+- "image_url": رابط الصورة المطابق للصنف من علامات [IMAGE: ...] إن وجد بجانبه في النص، وإلا اتركه فارغاً ""
 
 النص:
 ${sourceContent}
@@ -84,9 +98,22 @@ ${sourceContent}
     }
 
     const textOutput = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
-    const items = JSON.parse(textOutput);
+    const rawItems = JSON.parse(textOutput);
 
-    return NextResponse.json({ items: Array.isArray(items) ? items : [] });
+    const items = (Array.isArray(rawItems) ? rawItems : []).map((item, idx) => {
+      let finalImg = String(item.image_url || '').trim();
+      // إذا لم يحتوي الموقع الأصلي على صورة للوجبة، نولد صورة طعام احترافية تلقائياً حسب اسم الطبق
+      if (!finalImg || !finalImg.startsWith('http')) {
+        const q = encodeURIComponent(`${item.english_query || 'delicious food dish'} restaurant food photography`);
+        finalImg = `https://pollinations.ai{q}?width=500&height=500&nologo=true&seed=${idx + 10}`;
+      }
+      return {
+        ...item,
+        image_url: finalImg,
+      };
+    });
+
+    return NextResponse.json({ items });
   } catch (err) {
     return NextResponse.json(
       { error: `حدث خطأ أثناء تحليل المنيو: ${err.message}` },
