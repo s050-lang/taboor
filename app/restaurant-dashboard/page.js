@@ -13,12 +13,7 @@ import ServiceOptionsManager from '@/components/ServiceOptionsManager';
 
 function isWithinWorkingHours(openTime, closeTime) {
   if (!openTime || !closeTime) return false;
-  const nowStr = new Date().toLocaleTimeString('en-GB', {
-    timeZone: 'Asia/Riyadh',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
+  const nowStr = new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit', hour12: false });
   const [nowH, nowM] = nowStr.split(':').map(Number);
   const [openH, openM] = openTime.slice(0, 5).split(':').map(Number);
   const [closeH, closeM] = closeTime.slice(0, 5).split(':').map(Number);
