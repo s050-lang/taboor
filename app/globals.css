@@ -23,3 +23,11 @@
     transition: none !important;
   }
 }
+/* منع متصفح الآيفون (Safari) من تكبير الشاشة تلقائياً عند الكتابة في أي حقل */
+@media screen and (max-width: 768px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
