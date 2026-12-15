@@ -17,7 +17,6 @@ export default function OrderPage() {
   const { user, loading: authLoading } = useAuth();
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [confirmOpen, setConfirmOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState('');
 
@@ -53,11 +52,11 @@ export default function OrderPage() {
   }, [id, user, authLoading, router]);
 
   async function cancelOrder() {
+    if (!window.confirm(`هل أنت متأكد من إلغاء الطلب #${order.order_number}؟`)) return;
     setCancelling(true);
     setCancelError('');
     const { error } = await supabase.rpc('cancel_my_order', { p_order_id: id });
     setCancelling(false);
-    setConfirmOpen(false);
     if (error) {
       setCancelError(/[\u0600-\u06FF]/.test(error.message) ? error.message : 'تعذّر إلغاء الطلب.');
       fetchOrder();
@@ -73,7 +72,6 @@ export default function OrderPage() {
   const cancelled = order.status === 'cancelled';
   const currentIndex = ORDER_STEPS.findIndex((s) => s.key === order.status);
   const canCancel = CANCELLABLE.includes(order.status);
-  const tooLate = order.status === 'ready_for_pickup';
 
   return (
     <div className="mx-auto max-w-xl">
@@ -84,37 +82,26 @@ export default function OrderPage() {
       {cancelled ? (
         <p className="mt-6 rounded-xl bg-danger/10 p-4 font-medium text-danger">تم إلغاء هذا الطلب.</p>
       ) : (
-        <>
-          {order.status === 'ready_for_pickup' && (
-            <div className="mt-6 rounded-2xl bg-saffron p-4">
-              <p className="font-bold">طلبك جاهز! تفضّل بالاستلام من الفرع.</p>
-              <p className="mt-1 text-sm">
-                {[r?.address, r?.city].filter(Boolean).join('، ')} — ادفع {formatPrice(order.total)} عند الاستلام.
-              </p>
-            </div>
-          )}
-
-          <ol className="mt-6 space-y-0">
-            {ORDER_STEPS.map((step, i) => {
-              const done = i < currentIndex || order.status === 'completed';
-              const active = i === currentIndex && order.status !== 'completed';
-              return (
-                <li key={step.key} className="flex gap-4">
-                  <div className="flex flex-col items-center">
-                    <span className={`flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold ${done ? 'bg-pine text-white' : active ? 'bg-saffron text-ink' : 'bg-line text-ink/40'}`}>
-                      {done ? '✓' : ''}
-                    </span>
-                    {i < ORDER_STEPS.length - 1 && <span className={`w-0.5 flex-1 ${done ? 'bg-pine' : 'bg-line'}`} style={{ minHeight: '2rem' }} />}
-                  </div>
-                  <div className="pb-6">
-                    <p className={`font-bold ${active || done ? '' : 'text-ink/40'}`}>{step.label}</p>
-                    {active && <p className="text-sm text-ink/60">{step.hint}</p>}
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        </>
+        <ol className="mt-6 space-y-0">
+          {ORDER_STEPS.map((step, i) => {
+            const done = i < currentIndex || order.status === 'completed';
+            const active = i === currentIndex && order.status !== 'completed';
+            return (
+              <li key={step.key} className="flex gap-4">
+                <div className="flex flex-col items-center">
+                  <span className={`flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold ${done ? 'bg-pine text-white' : active ? 'bg-saffron text-ink' : 'bg-line text-ink/40'}`}>
+                    {done ? '✓' : ''}
+                  </span>
+                  {i < ORDER_STEPS.length - 1 && <span className={`w-0.5 flex-1 ${done ? 'bg-pine' : 'bg-line'}`} style={{ minHeight: '2rem' }} />}
+                </div>
+                <div className="pb-6">
+                  <p className={`font-bold ${active || done ? '' : 'text-ink/40'}`}>{step.label}</p>
+                  {active && <p className="text-sm text-ink/60">{step.hint}</p>}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
       )}
 
       <OrderRatingBox order={order} />
@@ -138,7 +125,6 @@ export default function OrderPage() {
             <span>- {formatPrice(order.discount_amount)}</span>
           </div>
         )}
-        {order.notes && <p className="mt-3 text-sm text-ink/60">ملاحظاتك: {order.notes}</p>}
         <div className="mt-3 flex justify-between border-t border-line pt-3 font-bold">
           <span>الإجمالي (الدفع عند الاستلام)</span>
           <span>{formatPrice(order.total)}</span>
@@ -146,26 +132,13 @@ export default function OrderPage() {
       </section>
 
       {(order.status === 'completed' || order.status === 'cancelled') && (
-        <ReorderButton
-          restaurantId={order.restaurant_id}
-          items={order.order_items}
-          customerName={order.customer_name}
-          customerPhone={order.customer_phone}
-        />
+        <ReorderButton restaurantId={order.restaurant_id} items={order.order_items} customerName={order.customer_name} customerPhone={order.customer_phone} />
       )}
 
-      {(canCancel || tooLate) && (
-        <div className="mt-4">
-          <button
-            type="button"
-            onClick={() => { setCancelError(''); setConfirmOpen(true); }}
-            disabled={!canCancel}
-            className="w-full rounded-xl border border-danger/40 py-3 font-bold text-danger hover:bg-danger/10 disabled:opacity-40"
-          >
-            إلغاء الطلب
-          </button>
-          {tooLate && <p className="mt-2 text-center text-xs text-ink/60">لا يمكن إلغاء الطلب بعد جاهزيته للاستلام.</p>}
-        </div>
+      {canCancel && (
+        <button type="button" onClick={cancelOrder} disabled={cancelling} className="mt-4 w-full rounded-xl border border-danger/40 py-3 font-bold text-danger hover:bg-danger/10">
+          {cancelling ? 'جاري الإلغاء...' : 'إلغاء الطلب'}
+        </button>
       )}
 
       {cancelError && <p className="mt-3 rounded-lg bg-danger/10 p-3 text-sm text-danger">{cancelError}</p>}
@@ -174,21 +147,6 @@ export default function OrderPage() {
         <Link href="/orders" className="text-pine underline">كل طلباتي</Link>
         <Link href="/" className="text-pine underline">العودة للمطاعم</Link>
       </div>
-
-      {confirmOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4" onClick={() => !cancelling && setConfirmOpen(false)}>
-          <div className="w-full max-w-sm rounded-2xl bg-white p-6" onClick={(e) => e.stopPropagation()}>
-            <h2 className="font-display text-xl font-bold">إلغاء الطلب؟</h2>
-            <p className="mt-2 text-sm text-ink/70">سيتم إلغاء الطلب #{order.order_number} ولن يجهّزه المطعم.</p>
-            <div className="mt-5 grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setConfirmOpen(false)} disabled={cancelling} className="rounded-xl border border-line py-2.5 font-medium">تراجع</button>
-              <button type="button" onClick={cancelOrder} disabled={cancelling} className="rounded-xl bg-danger py-2.5 font-bold text-white">
-                {cancelling ? 'جاري الإلغاء...' : 'نعم، ألغِ الطلب'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
