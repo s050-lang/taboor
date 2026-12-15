@@ -10,6 +10,7 @@ export default function TableServiceBar({ restaurant, initialTable, onTableChang
   const [customMsg, setCustomMsg] = useState('');
   const [sending, setSending] = useState(false);
   const [sentSuccess, setSentSuccess] = useState(false);
+  const [errMsg, setErrMsg] = useState('');
 
   useEffect(() => {
     if (initialTable) {
@@ -19,10 +20,12 @@ export default function TableServiceBar({ restaurant, initialTable, onTableChang
     }
   }, [initialTable]);
 
+  if (!restaurant?.id) return null;
+
   const quickServices =
     Array.isArray(restaurant?.service_options) && restaurant.service_options.length > 0
       ? restaurant.service_options
-      : ['طلب النادل', 'طلب الفاتورة'];
+      : ['طلب النادل', 'طلب الفاتورة', 'مناديل'];
 
   const confirmTable = (e) => {
     e.preventDefault();
@@ -30,12 +33,13 @@ export default function TableServiceBar({ restaurant, initialTable, onTableChang
     if (!cleaned) return;
     setTable(cleaned);
     setEditingTable(false);
-    if (onTableChange) onTableChange(cleaned);
+    onTableChange?.(cleaned);
   };
 
   const sendCall = async (callType, message = '') => {
     if (sending || !table) return;
     setSending(true);
+    setErrMsg('');
 
     const { error } = await supabase.from('waiter_requests').insert({
       restaurant_id: restaurant.id,
@@ -46,7 +50,9 @@ export default function TableServiceBar({ restaurant, initialTable, onTableChang
     });
 
     setSending(false);
-    if (!error) {
+    if (error) {
+      setErrMsg('تعذّر الإرسال، تأكد من الاتصال وحاول مجدداً.');
+    } else {
       setCustomMsg('');
       setSentSuccess(true);
       setTimeout(() => {
@@ -56,103 +62,60 @@ export default function TableServiceBar({ restaurant, initialTable, onTableChang
     }
   };
 
-  const handleCustomSubmit = (e) => {
-    e.preventDefault();
-    if (!customMsg.trim()) return;
-    sendCall('طلب مخصص', customMsg);
-  };
-
   return (
-    <div className="fixed bottom-20 left-4 z-40" dir="rtl">
-      {!isOpen ? (
-        <button
-          onClick={() => setIsOpen(true)}
-          className="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white font-bold px-4 py-3 rounded-full shadow-lg transition-transform active:scale-95"
-        >
-          <span className="text-base">🔔</span>
-          <span className="text-sm">{table ? `خدمة الطاولة (${table})` : 'خدمة الطاولة'}</span>
-        </button>
-      ) : (
-        <div className="w-80 bg-white rounded-2xl shadow-2xl border border-line p-4">
-          <div className="flex items-center justify-between mb-3 pb-2 border-b border-line">
+    <div className="relative" dir="rtl">
+      <button
+        type="button"
+        onClick={() => setIsOpen((o) => !o)}
+        className="whitespace-nowrap rounded-full bg-amber-500 px-3 py-1.5 text-xs sm:text-sm font-bold text-white shadow-sm hover:bg-amber-600 transition"
+      >
+        🛎️ {table ? `طاولة (${table})` : 'خدمة الطاولة'}
+      </button>
+
+      {isOpen && (
+        <div className="fixed left-3 right-3 top-18 mx-auto sm:absolute sm:left-0 sm:right-auto sm:top-11 sm:w-80 z-50 rounded-2xl border border-line bg-white p-4 shadow-2xl">
+          <div className="mb-3 flex items-center justify-between border-b border-line pb-2">
             <div className="flex items-center gap-2">
-              <span className="font-bold text-sm text-ink">
-                🔔 {table && !editingTable ? `طاولة رقم ${table}` : 'تحديد رقم الطاولة'}
+              <span className="text-sm font-bold text-ink">
+                🛎️ {table && !editingTable ? `طاولة رقم ${table}` : 'تحديد رقم الطاولة'}
               </span>
               {table && !editingTable && (
-                <button
-                  type="button"
-                  onClick={() => { setTempTable(table); setEditingTable(true); }}
-                  className="text-[11px] font-bold text-pine underline"
-                >
+                <button type="button" onClick={() => { setTempTable(table); setEditingTable(true); }} className="text-[11px] font-bold text-pine underline">
                   تغيير
                 </button>
               )}
             </div>
-            <button onClick={() => setIsOpen(false)} className="text-ink/50 hover:text-ink font-bold text-lg leading-none">
-              ×
-            </button>
+            <button type="button" onClick={() => setIsOpen(false)} className="text-lg font-bold leading-none text-ink/50 hover:text-ink">×</button>
           </div>
 
           {editingTable || !table ? (
             <form onSubmit={confirmTable} className="space-y-2.5">
-              <p className="text-xs text-ink/70">أدخل رقم طاولتك داخل المطعم لطلب النادل:</p>
+              <p className="text-xs text-ink/70">أدخل رقم طاولتك لطلب الخدمة مباشرة:</p>
               <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={tempTable}
-                  onChange={(e) => setTempTable(e.target.value)}
-                  placeholder="مثال: 5 أو A2"
-                  className="flex-1 px-3 py-2 text-sm border border-line rounded-xl focus:outline-none focus:border-pine"
-                  autoFocus
-                />
-                <button
-                  type="submit"
-                  disabled={!tempTable.trim()}
-                  className="px-4 py-2 bg-pine text-white text-xs font-bold rounded-xl hover:opacity-90 disabled:opacity-50"
-                >
-                  تأكيد
-                </button>
+                <input type="text" value={tempTable} onChange={(e) => setTempTable(e.target.value)} placeholder="مثال: 5 أو A2" className="flex-1 rounded-xl border border-line px-3 py-2 text-sm focus:border-pine focus:outline-none" autoFocus />
+                <button type="submit" disabled={!tempTable.trim()} className="rounded-xl bg-pine px-4 py-2 text-xs font-bold text-white disabled:opacity-50">تأكيد</button>
               </div>
             </form>
           ) : sentSuccess ? (
-            <div className="py-6 text-center text-emerald-600">
-              <div className="text-2xl mb-1">✓</div>
-              <p className="text-sm font-bold">تم إرسال طلبك للنادل بنجاح!</p>
+            <div className="py-5 text-center text-emerald-600">
+              <div className="mb-1 text-2xl">✓</div>
+              <p className="text-sm font-bold">تم إرسال طلبك بنجاح!</p>
             </div>
           ) : (
             <>
-              <p className="text-xs text-ink/60 mb-2">اختر خدمة سريعة:</p>
-              <div className="flex flex-wrap gap-1.5 mb-3">
+              <p className="mb-2 text-xs text-ink/60">اختر خدمة سريعة:</p>
+              <div className="mb-3 flex flex-wrap gap-1.5">
                 {quickServices.map((service, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    disabled={sending}
-                    onClick={() => sendCall(service)}
-                    className="px-3 py-1.5 text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 rounded-xl hover:bg-amber-100 transition-colors disabled:opacity-50"
-                  >
+                  <button key={idx} type="button" disabled={sending} onClick={() => sendCall(service)} className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-50">
                     {service}
                   </button>
                 ))}
               </div>
-
-              <form onSubmit={handleCustomSubmit} className="flex gap-1.5 pt-2 border-t border-line">
-                <input
-                  type="text"
-                  value={customMsg}
-                  onChange={(e) => setCustomMsg(e.target.value)}
-                  placeholder="أو اكتب طلباً مخصصاً..."
-                  className="flex-1 px-3 py-1.5 text-xs border border-line rounded-xl focus:outline-none focus:border-pine"
-                />
-                <button
-                  type="submit"
-                  disabled={sending || !customMsg.trim()}
-                  className="px-3 py-1.5 bg-pine text-white text-xs font-bold rounded-xl hover:opacity-90 disabled:opacity-50"
-                >
-                  إرسال
-                </button>
+              <form onSubmit={(e) => { e.preventDefault(); if (customMsg.trim()) sendCall('طلب مخصص', customMsg); }} className="flex gap-1.5 border-t border-line pt-2">
+                <input type="text" value={customMsg} onChange={(e) => setCustomMsg(e.target.value)} placeholder="أو اكتب طلباً مخصصاً..." className="flex-1 rounded-xl border border-line px-3 py-1.5 text-xs focus:border-pine focus:outline-none" />
+                <button type="submit" disabled={sending || !customMsg.trim()} className="rounded-xl bg-pine px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">إرسال</button>
               </form>
+              {errMsg && <p className="mt-2 text-xs text-danger">{errMsg}</p>}
             </>
           )}
         </div>
