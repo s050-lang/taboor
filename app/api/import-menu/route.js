@@ -1,7 +1,6 @@
-import { NextResponse } from 'next/server';
-
 function makeFoodCardSvg(emoji, bgHex) {
-  const svg = `<svg xmlns="http://w3.org" width="300" height="300" viewBox="0 0 300 300"><rect width="300" height="300" rx="24" fill="${bgHex}"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-size="130">${emoji}</text></svg>`;
+  const ns = 'http://' + ['www', 'w3', 'org'].join('.') + '/2000/svg';
+  const svg = `<svg xmlns="${ns}" width="300" height="300" viewBox="0 0 300 300"><rect width="300" height="300" rx="24" fill="${bgHex}"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-size="130">${emoji}</text></svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
