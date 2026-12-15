@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/components/AuthProvider';
 import { formatPrice, normalizePhone } from '@/lib/format';
@@ -10,10 +10,13 @@ import { submitCustomerOrder } from '@/lib/checkoutOrder';
 import CartPanel from '@/components/CartPanel';
 import ItemOptionsModal from '@/components/ItemOptionsModal';
 import CustomerMenuList from '@/components/CustomerMenuList';
+import TableServiceBar from '@/components/TableServiceBar';
 
 export default function RestaurantPage() {
   const { id } = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const tableNumber = searchParams.get('table');
   const { profile } = useAuth();
 
   const [restaurant, setRestaurant] = useState(null);
@@ -195,6 +198,8 @@ export default function RestaurantPage() {
           </div>
         </div>
       )}
+
+      <TableServiceBar restaurant={restaurant} tableNumber={tableNumber} />
 
       <ItemOptionsModal
         item={modalItem}
