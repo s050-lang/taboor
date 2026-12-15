@@ -52,7 +52,7 @@ ${sourceContent}
 `;
 
     const host = ['generativelanguage', 'googleapis', 'com'].join('.');
-    const geminiUrl = `https://${host}/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+    const geminiUrl = `https://${host}/v1beta/models/gemini-3.1-flash-lite-preview:generateContent?key=${apiKey}`;
 
     const geminiRes = await fetch(geminiUrl, {
       method: 'POST',
