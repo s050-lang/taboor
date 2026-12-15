@@ -56,7 +56,7 @@ export default function OrderTableServiceBox({ restaurantId, restaurant, initial
           <button type="submit" disabled={!tempTable.trim()} className="shrink-0 rounded-xl bg-pine px-4 py-2 text-sm font-bold text-white disabled:opacity-50">تأكيد</button>
         </form>
       ) : sentSuccess ? (
-        <p className="py-3 text-center text-xs font-bold text-emerald-700">✓ تم إرسال طلبك للنادل بنجاح!</p>
+        <p className="py-3 text-center text-xs font-bold text-emerald-700">✓ تم إرسال طلبك بنجاح!</p>
       ) : (
         <>
           <div className="mb-2.5 flex flex-wrap gap-1.5">
