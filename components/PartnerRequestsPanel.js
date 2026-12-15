@@ -48,8 +48,12 @@ export default function PartnerRequestsPanel({ onSelectPartner }) {
       digits = '966' + digits;
     }
 
+    const codeLine = req?.activation_code
+      ? `\nكود التفعيل الخاص بكم: *${req.activation_code}*`
+      : '';
+
     const text = encodeURIComponent(
-      `مرحباً ${req?.owner_name || ''}، معك فريق منصة طابور (TABOOR). تم قبول طلب انضمام "${req?.restaurant_name || ''}"`
+      `مرحباً ${req?.owner_name || ''}، معك فريق منصة طابور (TABOOR).\nتم قبول طلب انضمام "${req?.restaurant_name || ''}".${codeLine}`
     );
 
     return 'https://wa.me' + '/' + digits + '?text=' + text;
