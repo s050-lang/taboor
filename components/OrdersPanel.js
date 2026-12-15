@@ -6,6 +6,7 @@ import { formatDateTime, formatPrice, normalizePhone, STATUS_LABELS } from '@/li
 import { printCashierReceipt } from '@/lib/printReceipt';
 import OrderSoundAlert from './OrderSoundAlert';
 import WaiterCallsPanel from './WaiterCallsPanel';
+
 const NEXT_STEP = {
   pending: { to: 'preparing', label: 'بدء التحضير' },
   preparing: { to: 'ready_for_pickup', label: 'جاهز للاستلام' },
@@ -53,7 +54,7 @@ export default function OrdersPanel({ restaurantId }) {
       .select('*, order_items(*)')
       .eq('restaurant_id', restaurantId)
       .order('created_at', { ascending: false })
-      .limit(100);
+      .limit(150);
     if (error) setError('تعذّر تحميل الطلبات.');
     else setOrders(data || []);
     setLoading(false);
@@ -93,6 +94,26 @@ export default function OrdersPanel({ restaurantId }) {
     setBusyId(null);
   }
 
+  // تحديد أرقام الجوال التي كان آخر طلب منتهٍ لها "لم يستلم الطلب" (no_show)
+  const flaggedPhones = useMemo(() => {
+    const lastOutcomeByPhone = new Map();
+    // orders مرتبة من الأحدث للأقدم، أول طلب منتهٍ نصادفه لكل رقم هو الأحدث
+    for (const o of orders) {
+      const phone = normalizePhone(o.customer_phone);
+      if (!phone) continue;
+      if (o.status === 'no_show' || o.status === 'completed') {
+        if (!lastOutcomeByPhone.has(phone)) {
+          lastOutcomeByPhone.set(phone, o.status);
+        }
+      }
+    }
+    const flagged = new Set();
+    lastOutcomeByPhone.forEach((status, phone) => {
+      if (status === 'no_show') flagged.add(phone);
+    });
+    return flagged;
+  }, [orders]);
+
   const active = useMemo(() => orders.filter((o) => ACTIVE.includes(o.status)).reverse(), [orders]);
   const past = useMemo(() => orders.filter((o) => !ACTIVE.includes(o.status)), [orders]);
   const list = view === 'active' ? active : past;
@@ -100,7 +121,7 @@ export default function OrdersPanel({ restaurantId }) {
 
   return (
     <div>
-    <WaiterCallsPanel restaurantId={restaurantId} />
+      <WaiterCallsPanel restaurantId={restaurantId} />
       <div className="mb-4 flex flex-wrap items-center gap-2 text-sm font-medium">
         <button
           onClick={() => setView('active')}
@@ -130,6 +151,9 @@ export default function OrdersPanel({ restaurantId }) {
         {list.map((o) => {
           const next = NEXT_STEP[o.status];
           const intlPhone = NOTIFY.includes(o.status) ? toIntlPhone(o.customer_phone) : null;
+          const cleanPhone = normalizePhone(o.customer_phone);
+          const hasNoShowWarning = cleanPhone && flaggedPhones.has(cleanPhone) && ACTIVE.includes(o.status);
+
           return (
             <li
               key={o.id}
@@ -148,11 +172,18 @@ export default function OrdersPanel({ restaurantId }) {
                   >
                     🖨️ طباعة
                   </button>
-                  <span className="rounded-full bg-pine-soft px-3 py-1 text-xs font-medium text-pine">
-                    {STATUS_LABELS[o.status]}
+                  <span className={`rounded-full px-3 py-1 text-xs font-medium ${o.status === 'no_show' ? 'bg-danger/15 text-danger font-bold' : 'bg-pine-soft text-pine'}`}>
+                    {STATUS_LABELS[o.status] || o.status}
                   </span>
                 </div>
               </div>
+
+              {hasNoShowWarning && (
+                <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-xs font-bold text-danger">
+                  <span>⚠️</span>
+                  <span>لم يستلم الطلب السابق</span>
+                </div>
+              )}
 
               <p className="mt-2 text-sm">
                 {o.customer_name || 'عميل'}{' '}
@@ -196,44 +227,51 @@ export default function OrdersPanel({ restaurantId }) {
 
               {intlPhone && (
                 <a
-                 href={'https://wa.me' + '/' + intlPhone + '?text=' + encodeURIComponent(whatsappMessage(o, restaurantName))}
+                  href={'https://wa.me' + '/' + intlPhone + '?text=' + encodeURIComponent(whatsappMessage(o, restaurantName))}
                   target="_blank"
                   rel="noopener noreferrer"
                   className={`mt-4 flex items-center justify-center gap-2 rounded-xl py-2.5 font-bold transition ${
                     o.status === 'ready_for_pickup'
                       ? 'bg-[#1EA952] text-white hover:bg-[#178f44]'
-                      : 'border border-[#1EA952] bg-white text-[#178f44] hover:bg-[#E8F7EE]'
-                  }`}
-                >
-                  <WhatsAppIcon />
-                  إشعار واتساب للعميل
-                </a>
-              )}
+: 'border border-[#1EA952] bg-white text-[#178f44] hover:bg-[#E8F7EE]'
+}`}
+>
 
-              {next && (
-                <div className="mt-3 flex gap-2">
-                  <button
-                    onClick={() => setStatus(o.id, next.to)}
-                    disabled={busyId === o.id}
-                    className="flex-1 rounded-xl bg-pine py-2.5 font-bold text-white hover:bg-pine-dark disabled:opacity-60"
-                  >
-                    {next.label}
-                  </button>
-                  {o.status !== 'ready_for_pickup' && (
-                    <button
-                      onClick={() => window.confirm('إلغاء هذا الطلب؟') && setStatus(o.id, 'cancelled')}
-                      disabled={busyId === o.id}
-                      className="rounded-xl border border-danger/40 px-4 text-sm text-danger hover:bg-danger/10 disabled:opacity-60"
-                    >
-                      إلغاء
-                    </button>
-                  )}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
+إشعار واتساب للعميل
+
+)}
+{next && (
+
+<button
+onClick={() => setStatus(o.id, next.to)}
+disabled={busyId === o.id}
+className="flex-1 rounded-xl bg-pine py-2.5 font-bold text-white hover:bg-pine-dark disabled:opacity-60"
+>
+{next.label}
+
+{o.status === 'ready_for_pickup' ? (
+<button
+onClick={() => window.confirm('تأكيد أن العميل لم يستلم هذا الطلب؟') && setStatus(o.id, 'no_show')}
+disabled={busyId === o.id}
+className="rounded-xl border border-danger/40 bg-danger/5 px-3.5 text-xs font-bold text-danger hover:bg-danger/15 disabled:opacity-60"
+>
+⚠️ لم يستلم الطلب
+
+) : (
+<button
+onClick={() => window.confirm('إلغاء هذا الطلب؟') && setStatus(o.id, 'cancelled')}
+disabled={busyId === o.id}
+className="rounded-xl border border-danger/40 px-4 text-sm text-danger hover:bg-danger/10 disabled:opacity-60"
+>
+إلغاء
+
+)}
+
+)}
+
+);
+})}
+
+
+);
 }
