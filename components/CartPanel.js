@@ -16,6 +16,8 @@ export default function CartPanel({
   setNotes,
   customer,
   setCustomer,
+  tableNumber,
+  setTableNumber,
   changeQty,
   onCheckout,
   busy,
@@ -26,6 +28,11 @@ export default function CartPanel({
   const [promoInput, setPromoInput] = useState(promo?.code || '');
   const [promoBusy, setPromoBusy] = useState(false);
   const [promoErr, setPromoErr] = useState('');
+  const [dineIn, setDineIn] = useState(Boolean(tableNumber));
+
+  useEffect(() => {
+    if (tableNumber) setDineIn(true);
+  }, [tableNumber]);
 
   useEffect(() => {
     if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -36,13 +43,11 @@ export default function CartPanel({
     if (!clean) return;
     setPromoBusy(true);
     setPromoErr('');
-
     const { data, error: rpcErr } = await supabase.rpc('validate_promo_code', {
       p_restaurant_id: restaurantId,
       p_code: clean,
       p_subtotal: subtotal,
     });
-
     setPromoBusy(false);
     if (rpcErr) {
       setPromoErr(rpcErr.message || 'كود الخصم غير صالح.');
@@ -60,7 +65,7 @@ export default function CartPanel({
       <h2 className="font-display text-xl font-bold">سلتك</h2>
 
       {lines.length === 0 ? (
-        <p className="py-8 text-center text-sm text-ink/60">السلة فارغة. أضف وجبة من القائمة.</p>
+        <p className="py-8 text-center text-sm text-ink/60">السلة فارغة. أضف صنفاً من القائمة.</p>
       ) : (
         <>
           <ul className="mt-3 flex-1 divide-y divide-line overflow-y-auto">
@@ -80,8 +85,35 @@ export default function CartPanel({
             ))}
           </ul>
 
-          {/* حقل كود الخصم */}
-          <div className="mt-3 rounded-xl border border-dashed border-pine/40 bg-pine/5 p-2.5">
+          <div className="mt-3 rounded-xl border border-line bg-cream/40 p-2.5">
+            <div className="grid grid-cols-2 gap-1.5 text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => { setDineIn(false); setTableNumber?.(''); }}
+                className={`rounded-lg py-1.5 transition ${!dineIn ? 'bg-pine text-white' : 'bg-white text-ink/70'}`}
+              >
+                🥡 سفري (استلام)
+              </button>
+              <button
+                type="button"
+                onClick={() => setDineIn(true)}
+                className={`rounded-lg py-1.5 transition ${dineIn ? 'bg-pine text-white' : 'bg-white text-ink/70'}`}
+              >
+                🍽️ محلي (على الطاولة)
+              </button>
+            </div>
+            {dineIn && (
+              <input
+                type="text"
+                value={tableNumber || ''}
+                onChange={(e) => setTableNumber?.(e.target.value)}
+                placeholder="أدخل رقم الطاولة (مثال: 5)"
+                className="mt-2 w-full rounded-lg border border-amber-300 bg-amber-50/60 px-3 py-1.5 text-xs font-bold text-ink outline-none focus:border-pine"
+              />
+            )}
+          </div>
+
+          <div className="mt-2.5 rounded-xl border border-dashed border-pine/40 bg-pine/5 p-2.5">
             <div className="flex gap-2">
               <input
                 type="text"
@@ -92,91 +124,36 @@ export default function CartPanel({
                 dir="ltr"
               />
               {promo ? (
-                <button
-                  type="button"
-                  onClick={() => { setPromo(null); setPromoInput(''); setPromoErr(''); }}
-                  className="rounded-lg bg-danger/10 px-3 py-1.5 text-xs font-bold text-danger"
-                >
-                  إزالة
-                </button>
+                <button type="button" onClick={() => { setPromo(null); setPromoInput(''); setPromoErr(''); }} className="rounded-lg bg-danger/10 px-3 py-1.5 text-xs font-bold text-danger">إزالة</button>
               ) : (
-                <button
-                  type="button"
-                  disabled={promoBusy || !promoInput.trim()}
-                  onClick={applyPromo}
-                  className="rounded-lg bg-pine px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
-                >
-                  {promoBusy ? '...' : 'تطبيق'}
-                </button>
+                <button type="button" disabled={promoBusy || !promoInput.trim()} onClick={applyPromo} className="rounded-lg bg-pine px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50">{promoBusy ? '...' : 'تطبيق'}</button>
               )}
             </div>
             {promoErr && <p className="mt-1 text-[11px] text-danger">{promoErr}</p>}
             {promo && <p className="mt-1 text-[11px] font-bold text-emerald-700">✓ تم تطبيق الخصم ({promo.code})</p>}
           </div>
 
-          <div className="mt-3 space-y-2">
-            <input
-              className={inputClass}
-              placeholder="الاسم"
-              autoComplete="name"
-              maxLength={60}
-              value={customer.name}
-              onChange={(e) => setCustomer({ ...customer, name: e.target.value })}
-            />
-            <input
-              className={inputClass}
-              placeholder="رقم الجوال (05xxxxxxxx)"
-              type="tel"
-              inputMode="numeric"
-              autoComplete="tel"
-              maxLength={14}
-              dir="ltr"
-              value={customer.phone}
-              onChange={(e) => setCustomer({ ...customer, phone: e.target.value })}
-            />
+          <div className="mt-2.5 space-y-2">
+            <input className={inputClass} placeholder="الاسم" autoComplete="name" maxLength={60} value={customer.name} onChange={(e) => setCustomer({ ...customer, name: e.target.value })} />
+            <input className={inputClass} placeholder="رقم الجوال (05xxxxxxxx)" type="tel" inputMode="numeric" autoComplete="tel" maxLength={14} dir="ltr" value={customer.phone} onChange={(e) => setCustomer({ ...customer, phone: e.target.value })} />
           </div>
 
-          <textarea
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="ملاحظات للمطعم (اختياري)"
-            rows={2}
-            className="mt-2 w-full resize-none rounded-xl border border-line bg-white p-3 text-sm outline-none focus:border-pine"
-          />
+          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="ملاحظات إضافية (اختياري)" rows={2} className="mt-2 w-full resize-none rounded-xl border border-line bg-white p-2.5 text-sm outline-none focus:border-pine" />
 
-          <div className="mt-4 space-y-1 border-t border-line pt-3 text-sm">
+          <div className="mt-3 space-y-1 border-t border-line pt-2.5 text-sm">
             {discount > 0 && (
               <>
-                <div className="flex justify-between text-ink/60">
-                  <span>المجموع الفرعي</span>
-                  <span>{formatPrice(subtotal)}</span>
-                </div>
-                <div className="flex justify-between font-bold text-emerald-700">
-                  <span>الخصم</span>
-                  <span>- {formatPrice(discount)}</span>
-                </div>
+                <div className="flex justify-between text-ink/60"><span>المجموع الفرعي</span><span>{formatPrice(subtotal)}</span></div>
+                <div className="flex justify-between font-bold text-emerald-700"><span>الخصم</span><span>- {formatPrice(discount)}</span></div>
               </>
             )}
-            <div className="flex items-center justify-between text-lg font-bold">
-              <span>الإجمالي</span>
-              <span>{formatPrice(finalTotal)}</span>
-            </div>
+            <div className="flex items-center justify-between text-lg font-bold"><span>الإجمالي</span><span>{formatPrice(finalTotal)}</span></div>
           </div>
-          <p className="mt-1 text-xs text-ink/60">الدفع نقداً عند الاستلام من الفرع.</p>
 
-          {error && (
-            <div ref={errorRef} role="alert" className="mt-3 rounded-lg bg-danger/10 p-3 text-sm text-danger">
-              <p className="font-medium">{error.text}</p>
-            </div>
-          )}
+          {error && <div ref={errorRef} role="alert" className="mt-2 rounded-lg bg-danger/10 p-2.5 text-sm text-danger"><p className="font-medium">{error.text}</p></div>}
 
-          <button
-            type="button"
-            onClick={onCheckout}
-            disabled={busy || closed}
-            className="mt-4 w-full rounded-xl bg-saffron py-3 font-bold text-ink hover:brightness-95 disabled:opacity-50"
-          >
-            {closed ? 'المطعم مغلق حالياً' : busy ? 'جاري إرسال الطلب...' : 'إتمام الطلب (الدفع عند الاستلام)'}
+          <button type="button" onClick={onCheckout} disabled={busy || closed} className="mt-3 w-full rounded-xl bg-saffron py-3 font-bold text-ink hover:brightness-95 disabled:opacity-50">
+            {closed ? 'المكان مغلق حالياً' : busy ? 'جاري إرسال الطلب...' : 'إرسال الطلب الآن'}
           </button>
         </>
       )}
