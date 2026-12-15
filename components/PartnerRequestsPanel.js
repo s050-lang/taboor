@@ -36,6 +36,9 @@ export default function PartnerRequestsPanel({ onSelectPartner }) {
   }
 
   function buildWhatsAppUrl(req) {
+    const text = encodeURIComponent(
+      `مرحباً ${req.owner_name}، معك فريق منصة طابور (TABOOR). تم قبول طلب انضمام "${req.restaurant_name}".\nكود التفعيل الخاص بكم هو: *${req.activation_code || ''}*\nيمكنكم الآن تفعيل حسابكم من صفحة دخول المطاعم برقم الجوال.`
+    );
     const digits = String(req.phone || '').replace(/\D/g, '');
     const intl = digits.startsWith('05') ? '966' + digits.slice(1) : digits;
     const text = encodeURIComponent(
@@ -86,6 +89,11 @@ export default function PartnerRequestsPanel({ onSelectPartner }) {
                     </p>
                     <p className="mt-0.5 text-xs text-ink/65" dir="ltr">
                       {req.phone} • {formatDateTime(req.created_at)}
+{req.activation_code && (
+  <p className="mt-1 text-xs font-bold text-pine">
+    كود التفعيل: <span className="rounded bg-pine/10 px-2 py-0.5 tracking-widest" dir="ltr">{req.activation_code}</span>
+  </p>
+)}
                     </p>
                   </div>
 
