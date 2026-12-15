@@ -79,7 +79,6 @@ export default function WaiterSoundAlert({ callIds = [] }) {
         soundEnabled ? 'border-amber-400 bg-amber-100 text-amber-950' : 'border-line bg-white text-ink/60'
       }`}
     >
-      {soundEnabled ? '🛎️ جرس النادل: مفعّل (تجربة)' : '🔕 جرس النادل: مكتوم'}
-    </button>
+{soundEnabled ? '🛎️ جرس الخدمة: مفعّل (تجربة)' : '🔕 جرس الخدمة: مكتوم'}    </button>
   );
 }
