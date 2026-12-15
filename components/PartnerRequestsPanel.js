@@ -36,23 +36,24 @@ export default function PartnerRequestsPanel({ onSelectPartner }) {
   }
 
   function buildWhatsAppUrl(req) {
-  let digits = String(req?.phone || req?.mobile || req?.phone_number || '').replace(/\D/g, '');
-  if (!digits) return '#';
+    let digits = String(req?.phone || req?.mobile || req?.phone_number || '').replace(/\D/g, '');
+    if (!digits) return '#';
 
-  if (digits.startsWith('00')) {
-    digits = digits.slice(2);
+    if (digits.startsWith('00')) {
+      digits = digits.slice(2);
+    }
+    if (digits.startsWith('05')) {
+      digits = '966' + digits.slice(1);
+    } else if (digits.startsWith('5') && digits.length === 9) {
+      digits = '966' + digits;
+    }
+
+    const text = encodeURIComponent(
+      `مرحباً ${req?.owner_name || ''}، معك فريق منصة طابور (TABOOR). تم قبول طلب انضمام "${req?.restaurant_name || ''}"`
+    );
+
+    return 'https://wa.me' + '/' + digits + '?text=' + text;
   }
-  if (digits.startsWith('05')) {
-    digits = '966' + digits.slice(1);
-  } else if (digits.startsWith('5') && digits.length === 9) {
-    digits = '966' + digits;
-  }
-
-  const text = encodeURIComponent(
-    `مرحباً ${req?.owner_name || ''}، معك فريق منصة طابور (TABOOR). تم قبول طلب انضمام "${req?.restaurant_name || ''}"`
-  );
-
-return 'https://wa.me' + '/' + digits + '?text=' + text;
 
   return (
     <section className="space-y-3">
@@ -96,12 +97,18 @@ return 'https://wa.me' + '/' + digits + '?text=' + text;
                     </p>
                     <p className="mt-0.5 text-xs text-ink/65" dir="ltr">
                       {req.phone} • {formatDateTime(req.created_at)}
-{req.activation_code && (
-  <p className="mt-1 text-xs font-bold text-pine">
-    كود التفعيل: <span className="rounded bg-pine/10 px-2 py-0.5 tracking-widest" dir="ltr">{req.activation_code}</span>
-  </p>
-)}
                     </p>
+                    {req.activation_code && (
+                      <p className="mt-1 text-xs font-bold text-pine">
+                        كود التفعيل:{' '}
+                        <span
+                          className="rounded bg-pine/10 px-2 py-0.5 tracking-widest"
+                          dir="ltr"
+                        >
+                          {req.activation_code}
+                        </span>
+                      </p>
+                    )}
                   </div>
 
                   <span
