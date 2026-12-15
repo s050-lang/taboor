@@ -43,42 +43,47 @@ function Dashboard() {
   const [hoursSavedMsg, setHoursSavedMsg] = useState(false);
 
   useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
     supabase
       .from('restaurants')
       .select('*')
       .eq('owner_id', user.id)
       .order('created_at')
       .then(({ data }) => {
+        if (!active) return;
         setRestaurants(data || []);
         setRid(data?.[0]?.id ?? null);
         setLoading(false);
       });
-  }, [user.id]);
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
 
   const restaurant = restaurants.find((r) => r.id === rid);
 
   useEffect(() => {
-    if (!restaurant || !restaurant.auto_schedule) return;
+    if (!rid || !restaurant?.auto_schedule) return;
 
-    const syncSchedule = async () => {
+    const checkSchedule = async () => {
       const shouldBeOpen = isWithinWorkingHours(restaurant.open_time, restaurant.close_time);
       if (restaurant.is_open !== shouldBeOpen) {
         const { error } = await supabase
           .from('restaurants')
           .update({ is_open: shouldBeOpen })
-          .eq('id', restaurant.id);
+          .eq('id', rid);
         if (!error) {
           setRestaurants((list) =>
-            list.map((r) => (r.id === restaurant.id ? { ...r, is_open: shouldBeOpen } : r))
+            list.map((r) => (r.id === rid ? { ...r, is_open: shouldBeOpen } : r))
           );
         }
       }
     };
 
-    syncSchedule();
-    const interval = setInterval(syncSchedule, 30000);
+    const interval = setInterval(checkSchedule, 60000);
     return () => clearInterval(interval);
-  }, [restaurant?.id, restaurant?.auto_schedule, restaurant?.open_time, restaurant?.close_time, restaurant?.is_open]);
+  }, [rid, restaurant?.auto_schedule, restaurant?.open_time, restaurant?.close_time]);
 
   async function toggleOpen() {
     const nextOpen = !restaurant.is_open;
@@ -187,7 +192,6 @@ function Dashboard() {
             type="button"
             onClick={copyScreenLink}
             className="rounded-full border border-line bg-white px-3 py-2 text-xs font-medium text-ink/70 hover:text-ink transition"
-            title="نسخ رابط الشاشة لعرضه على التلفاز أو الآيباد"
           >
             {copiedScreen ? '✓ تم نسخ الرابط' : 'نسخ رابط الشاشة'}
           </button>
