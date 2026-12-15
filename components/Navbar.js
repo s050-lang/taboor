@@ -1,9 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from './AuthProvider';
+import TableServiceBar from './TableServiceBar';
 
 function TaboorLogo() {
   return (
@@ -20,8 +22,28 @@ function TaboorLogo() {
 export default function Navbar() {
   const { user, role, isAnonymous, loading } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const isStaff = user && !isAnonymous && (role === 'restaurant' || role === 'admin');
   const name = user?.user_metadata?.full_name || user?.email;
+
+  const match = pathname?.match(/^\/restaurant\/([^/]+)/);
+  const currentRestaurantId = match ? match[1] : null;
+  const urlTable = searchParams?.get('table') || '';
+  const [activeRestaurant, setActiveRestaurant] = useState(null);
+
+  useEffect(() => {
+    if (!currentRestaurantId) {
+      setActiveRestaurant(null);
+      return;
+    }
+    supabase
+      .from('restaurants')
+      .select('id, name, service_options')
+      .eq('id', currentRestaurantId)
+      .maybeSingle()
+      .then(({ data }) => setActiveRestaurant(data || null));
+  }, [currentRestaurantId]);
 
   async function signOut() {
     await supabase.auth.signOut();
@@ -55,6 +77,8 @@ export default function Navbar() {
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm">
+          {activeRestaurant && <TableServiceBar restaurant={activeRestaurant} initialTable={urlTable} />}
+
           {!loading &&
             (isStaff ? (
               <>
