@@ -3,6 +3,7 @@ import './globals.css';
 import { AuthProvider } from '@/components/AuthProvider';
 import Navbar from '@/components/Navbar';
 import ActiveOrdersButton from '@/components/ActiveOrdersButton';
+import InstallAppBanner from '@/components/InstallAppBanner';
 import { SITE_URL } from '@/lib/site';
 
 const plex = IBM_Plex_Sans_Arabic({
@@ -19,6 +20,12 @@ export const metadata = {
     template: '%s | طابور',
   },
   description: 'اطلب من مطاعمك المفضلة وادفع عند الاستلام من الفرع.',
+  manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    title: 'طابور',
+    statusBarStyle: 'default',
+  },
   openGraph: {
     siteName: 'طابور | TABOOR',
     locale: 'ar_SA',
@@ -34,6 +41,7 @@ export default function RootLayout({ children }) {
           <Navbar />
           <main className="mx-auto max-w-5xl px-4 pb-28 pt-6">{children}</main>
           <ActiveOrdersButton />
+          <InstallAppBanner />
         </AuthProvider>
       </body>
     </html>
