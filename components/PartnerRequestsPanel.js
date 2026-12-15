@@ -36,13 +36,24 @@ export default function PartnerRequestsPanel({ onSelectPartner }) {
   }
 
   function buildWhatsAppUrl(req) {
-    const digits = String(req.phone || '').replace(/\D/g, '');
-    const intl = digits.startsWith('05') ? '966' + digits.slice(1) : digits;
-    const text = encodeURIComponent(
-      `مرحباً ${req.owner_name}، معك فريق منصة طابور (TABOOR). تم قبول طلب انضمام "${req.restaurant_name}".\nكود التفعيل الخاص بكم هو: *${req.activation_code || ''}*\nيمكنكم الآن تفعيل حسابكم من صفحة دخول المطاعم برقم الجوال.`
-    );
-  return 'https://wa.me/' + intl + '?text=' + text;
+  let digits = String(req.phone || req.mobile || '').replace(/\D/g, '');
+  if (!digits) return '#';
+
+  if (digits.startsWith('00')) {
+    digits = digits.slice(2);
   }
+  if (digits.startsWith('05')) {
+    digits = '966' + digits.slice(1);
+  } else if (digits.startsWith('5') && digits.length === 9) {
+    digits = '966' + digits;
+  }
+
+  const text = encodeURIComponent(
+    `مرحباً ${req.owner_name || ''}، معك فريق منصة طابور (TABOOR). تم قبول طلب انضمام "${req.restaurant_name || ''}"...`
+  );
+
+  return `https://wa.me{digits}?text=${text}`;
+}
   return (
     <section className="space-y-3">
       <div className="flex items-center justify-between">
