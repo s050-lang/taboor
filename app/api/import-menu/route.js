@@ -51,11 +51,8 @@ export async function POST(req) {
 ${sourceContent}
 `;
 
-    const geminiUrl = [
-      'https://googleapis.com',
-      '/v1beta/models/gemini-2.5-flash:generateContent?key=',
-      apiKey,
-    ].join('');
+    const host = ['generativelanguage', 'googleapis', 'com'].join('.');
+    const geminiUrl = `https://${host}/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
 
     const geminiRes = await fetch(geminiUrl, {
       method: 'POST',
@@ -74,7 +71,7 @@ ${sourceContent}
       geminiData = JSON.parse(rawResponse);
     } catch {
       return NextResponse.json(
-        { error: 'استجابة غير متوقعة من خادم الذكاء الاصطناعي.' },
+        { error: `خطأ من الخادم (${geminiRes.status}): ${rawResponse.slice(0, 120)}` },
         { status: 500 }
       );
     }
