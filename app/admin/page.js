@@ -1,10 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import RoleGuard from '@/components/RoleGuard';
 import PartnerRequestsPanel from '@/components/PartnerRequestsPanel';
-import { formatDateTime, formatPrice, STATUS_LABELS } from '@/lib/format';
+import { formatDateTime, formatPrice, normalizePhone, STATUS_LABELS } from '@/lib/format';
 
 const field = 'w-full rounded-xl border border-line bg-white px-3 py-2.5 outline-none focus:border-pine';
 const emptyForm = { name: '', branch_name: '', address: '', city: '', logo_url: '', owner_email: '' };
@@ -27,6 +27,7 @@ function AdminPanel() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const formRef = useRef(null);
 
   const load = useCallback(async () => {
     const [s, r, o] = await Promise.all([
@@ -49,6 +50,26 @@ function AdminPanel() {
   }, [load]);
 
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+
+  function handleSelectPartner(req) {
+    const cleanPhone = normalizePhone(req.phone || '');
+    const generatedEmail = /^05\d{8}$/.test(cleanPhone) ? `taboor.${cleanPhone}@gmail.com` : '';
+
+    setError('');
+    setSuccess('تمت تعبئة بيانات المطعم في النموذج بالأسفل. راجعها واضغط "إضافة المطعم".');
+    setForm({
+      ...emptyForm,
+      name: req.restaurant_name || '',
+      branch_name: req.branch_name || '',
+      city: req.city || '',
+      address: req.notes || '',
+      owner_email: generatedEmail,
+    });
+
+    if (formRef.current) {
+      formRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
 
   async function addRestaurant(e) {
     e.preventDefault();
@@ -89,24 +110,15 @@ function AdminPanel() {
 
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="المطاعم" value={stats?.restaurants_total ?? '—'} hint={stats ? `${stats.restaurants_active} مفعّل` : ''} />
-  <PartnerRequestsPanel
-  onSelectPartner={(req) =>
-    setForm({
-      ...emptyForm,
-      name: req.restaurant_name || '',
-      branch_name: req.branch_name || '',
-      city: req.city || '',
-      address: req.notes || '',
-    })
-  }
-/>
         <Stat label="إجمالي الطلبات" value={stats?.orders_total ?? '—'} />
         <Stat label="الطلبات المكتملة" value={stats?.orders_completed ?? '—'} />
         <Stat label="إجمالي المبيعات" value={stats ? formatPrice(stats.sales_total) : '—'} hint="من الطلبات المكتملة" />
       </section>
 
+      <PartnerRequestsPanel onSelectPartner={handleSelectPartner} />
+
       <section className="grid gap-8 lg:grid-cols-[340px_1fr]">
-        <form onSubmit={addRestaurant} className="h-fit space-y-3 rounded-2xl border border-line bg-white p-4">
+        <form ref={formRef} onSubmit={addRestaurant} className="h-fit space-y-3 rounded-2xl border border-line bg-white p-4">
           <h2 className="font-display text-xl font-bold">إضافة مطعم جديد</h2>
           <input className={field} placeholder="اسم المطعم" required value={form.name} onChange={set('name')} />
           <input className={field} placeholder="اسم الفرع (مثال: الملقا)" value={form.branch_name} onChange={set('branch_name')} />
