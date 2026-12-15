@@ -16,7 +16,7 @@ export default function RestaurantPage() {
   const { id } = useParams();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const tableNumber = searchParams.get('table');
+  const urlTable = searchParams.get('table') || '';
   const { profile } = useAuth();
 
   const [restaurant, setRestaurant] = useState(null);
@@ -27,10 +27,15 @@ export default function RestaurantPage() {
   const [modalItem, setModalItem] = useState(null);
   const [promo, setPromo] = useState(null);
   const [notes, setNotes] = useState('');
+  const [tableNumber, setTableNumber] = useState(urlTable);
   const [customer, setCustomer] = useState({ name: '', phone: '' });
   const [sheetOpen, setSheetOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (urlTable) setTableNumber(urlTable);
+  }, [urlTable]);
 
   useEffect(() => {
     async function load() {
@@ -103,7 +108,7 @@ export default function RestaurantPage() {
   const grouped = useMemo(() => {
     const map = new Map();
     items.forEach((i) => {
-      const key = i.category || 'الوجبات';
+      const key = i.category || 'القائمة';
       if (!map.has(key)) map.set(key, []);
       map.get(key).push(i);
     });
@@ -115,9 +120,12 @@ export default function RestaurantPage() {
     setError(null);
     const name = customer.name.trim();
     const phone = normalizePhone(customer.phone);
-    if (lines.length === 0) return setError({ text: 'السلة فارغة. أضف وجبة أولاً.' });
+    if (lines.length === 0) return setError({ text: 'السلة فارغة. أضف صنفاً أولاً.' });
     if (name.length < 2) return setError({ text: 'اكتب اسمك من فضلك.' });
     if (!/^05[0-9]{8}$/.test(phone)) return setError({ text: 'رقم الجوال غير صحيح. مثال: 0512345678' });
+
+    const cleanTable = tableNumber.trim();
+    const finalNotes = [cleanTable ? `📍 طاولة رقم: ${cleanTable}` : '', notes.trim()].filter(Boolean).join(' — ');
 
     setBusy(true);
     try {
@@ -125,7 +133,7 @@ export default function RestaurantPage() {
         restaurant,
         lines,
         promo,
-        notes,
+        notes: finalNotes,
         customer: { name, phone },
       });
       router.push(`/order/${orderId}`);
@@ -137,12 +145,12 @@ export default function RestaurantPage() {
   }
 
   if (loading) return <p className="py-12 text-center text-ink/60">جاري التحميل...</p>;
-  if (!restaurant) return <p className="py-12 text-center text-ink/60">المطعم غير موجود.</p>;
+  if (!restaurant) return <p className="py-12 text-center text-ink/60">المكان غير موجود.</p>;
 
   const closed = !restaurant.is_open;
   const panelProps = {
     restaurantId: id, lines, subtotal, promo, setPromo, notes, setNotes, customer, setCustomer,
-    changeQty: (itemId, d) => addToCart(itemId, d), onCheckout: checkout, busy, error, closed,
+    tableNumber, setTableNumber, changeQty: (itemId, d) => addToCart(itemId, d), onCheckout: checkout, busy, error, closed,
   };
 
   return (
@@ -166,11 +174,11 @@ export default function RestaurantPage() {
               </span>
             )}
           </div>
-          <p className="text-sm text-ink/60">الاستلام من: {[restaurant.address, restaurant.city].filter(Boolean).join('، ') || 'غير محدد'}</p>
+          <p className="text-sm text-ink/60">{[restaurant.address, restaurant.city].filter(Boolean).join('، ') || 'غير محدد'}</p>
         </div>
       </header>
 
-      {closed && <p className="mb-6 rounded-xl bg-saffron-soft p-4 text-sm">المطعم مغلق حالياً. يمكنك تصفح القائمة، وسيتاح الطلب عند الفتح.</p>}
+      {closed && <p className="mb-6 rounded-xl bg-saffron-soft p-4 text-sm">المكان مغلق حالياً. يمكنك تصفح القائمة، وسيتاح الطلب عند الفتح.</p>}
 
       <div className="grid gap-8 lg:grid-cols-[1fr_340px]">
         <CustomerMenuList grouped={grouped} cart={cart} closed={closed} onAddClick={handleAddClick} onAddToCart={addToCart} />
@@ -199,7 +207,7 @@ export default function RestaurantPage() {
         </div>
       )}
 
-      <TableServiceBar restaurant={restaurant} tableNumber={tableNumber} />
+      <TableServiceBar restaurant={restaurant} initialTable={tableNumber} onTableChange={setTableNumber} />
 
       <ItemOptionsModal
         item={modalItem}
