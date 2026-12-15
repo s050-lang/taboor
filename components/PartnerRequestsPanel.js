@@ -36,7 +36,7 @@ export default function PartnerRequestsPanel({ onSelectPartner }) {
   }
 
   function buildWhatsAppUrl(req) {
-  let digits = String(req.phone || req.mobile || '').replace(/\D/g, '');
+  let digits = String(req?.phone || req?.mobile || req?.phone_number || '').replace(/\D/g, '');
   if (!digits) return '#';
 
   if (digits.startsWith('00')) {
@@ -49,10 +49,11 @@ export default function PartnerRequestsPanel({ onSelectPartner }) {
   }
 
   const text = encodeURIComponent(
-    `مرحباً ${req.owner_name || ''}، معك فريق منصة طابور (TABOOR). تم قبول طلب انضمام "${req.restaurant_name || ''}"...`
+    `مرحباً ${req?.owner_name || ''}، معك فريق منصة طابور (TABOOR). تم قبول طلب انضمام "${req?.restaurant_name || ''}"`
   );
 
-  return `https://wa.me{digits}?text=${text}`;
+  return `https://whatsapp.com{digits}&text=${text}`;
+}
 }
   return (
     <section className="space-y-3">
