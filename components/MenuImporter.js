@@ -96,7 +96,7 @@ export default function MenuImporter({ restaurantId, onImported }) {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-pine/30 bg-pine/5 p-4">
         <div>
           <h3 className="font-display text-base font-bold text-pine">✨ استيراد المنيو بالذكاء الاصطناعي</h3>
-          <p className="text-xs text-ink/70">أضف جميع أصناف مطعمك وأسعارها تلقائياً من رابط المنيو أو النص في ثوانٍ.</p>
+          <p className="text-xs text-ink/70">أضف جميع أصناف مطعمك وأسعارها وصورها تلقائياً من رابط المنيو أو النص في ثوانٍ.</p>
         </div>
         <button
           type="button"
@@ -174,7 +174,7 @@ export default function MenuImporter({ restaurantId, onImported }) {
           disabled={loading}
           className="rounded-xl bg-pine px-5 py-2.5 text-sm font-bold text-white hover:bg-pine-dark disabled:opacity-60"
         >
-          {loading ? 'جاري التحليل بالذكاء الاصطناعي...' : 'استخراج الأصناف تلقائياً'}
+          {loading ? 'جاري التحليل وتجهيز الصور...' : 'استخراج الأصناف والصور تلقائياً'}
         </button>
       </form>
 
@@ -182,7 +182,7 @@ export default function MenuImporter({ restaurantId, onImported }) {
         <div className="space-y-3 border-t border-line pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-bold text-ink">
-              تم استخراج ({previewItems.filter((i) => i.selected).length}) صنف — راجعها قبل الاعتماد:
+              تم استخراج ({previewItems.filter((i) => i.selected).length}) صنف بالصور — راجعها قبل الاعتماد:
             </p>
             <button
               type="button"
@@ -194,11 +194,11 @@ export default function MenuImporter({ restaurantId, onImported }) {
             </button>
           </div>
 
-          <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
+          <div className="max-h-96 space-y-2.5 overflow-y-auto pr-1">
             {previewItems.map((item) => (
               <div
                 key={item.id}
-                className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-cream/30 p-2.5 text-xs"
+                className="flex flex-wrap items-center gap-2.5 rounded-xl border border-line bg-cream/30 p-2.5 text-xs"
               >
                 <input
                   type="checkbox"
@@ -206,19 +206,26 @@ export default function MenuImporter({ restaurantId, onImported }) {
                   onChange={(e) => updatePreviewItem(item.id, { selected: e.target.checked })}
                   className="h-4 w-4 accent-pine"
                 />
+                {item.image_url && (
+                  <img
+                    src={item.image_url}
+                    alt={item.name}
+                    className="h-12 w-12 rounded-lg border border-line bg-white object-cover"
+                  />
+                )}
                 <input
                   type="text"
                   value={item.name}
                   onChange={(e) => updatePreviewItem(item.id, { name: e.target.value })}
                   placeholder="اسم الصنف"
-                  className="min-w-[140px] flex-1 rounded-lg border border-line bg-white px-2 py-1 font-bold"
+                  className="min-w-[130px] flex-1 rounded-lg border border-line bg-white px-2 py-1.5 font-bold"
                 />
                 <input
                   type="text"
                   value={item.category}
                   onChange={(e) => updatePreviewItem(item.id, { category: e.target.value })}
                   placeholder="التصنيف"
-                  className="w-28 rounded-lg border border-line bg-white px-2 py-1"
+                  className="w-28 rounded-lg border border-line bg-white px-2 py-1.5"
                 />
                 <input
                   type="number"
@@ -226,7 +233,7 @@ export default function MenuImporter({ restaurantId, onImported }) {
                   step="0.5"
                   value={item.price}
                   onChange={(e) => updatePreviewItem(item.id, { price: e.target.value })}
-                  className="w-20 rounded-lg border border-line bg-white px-2 py-1 text-center font-bold"
+                  className="w-20 rounded-lg border border-line bg-white px-2 py-1.5 text-center font-bold"
                   dir="ltr"
                 />
                 <span>ر.س</span>
