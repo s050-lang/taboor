@@ -1,18 +1,18 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { formatDateTime, formatPrice, normalizePhone, STATUS_LABELS } from '@/lib/format';
 import OrderSoundAlert from './OrderSoundAlert';
+
 const NEXT_STEP = {
   pending: { to: 'preparing', label: 'بدء التحضير' },
   preparing: { to: 'ready_for_pickup', label: 'جاهز للاستلام' },
   ready_for_pickup: { to: 'completed', label: 'تم التسليم' },
 };
 const ACTIVE = ['pending', 'preparing', 'ready_for_pickup'];
-const NOTIFY = ['preparing', 'ready_for_pickup']; // حالات يظهر فيها زر واتساب
+const NOTIFY = ['preparing', 'ready_for_pickup'];
 
-// 05xxxxxxxx -> 9665xxxxxxxx (الصيغة الدولية لواتساب). يرجع null إن لم يُفهم الرقم
 function toIntlPhone(raw) {
   const digits = normalizePhone(raw || '').replace(/\D/g, '');
   if (/^05\d{8}$/.test(digits)) return `966${digits.slice(1)}`;
@@ -22,7 +22,6 @@ function toIntlPhone(raw) {
   return null;
 }
 
-// نص الرسالة حسب حالة الطلب (حتى لا نقول "جاهز" لطلب ما زال قيد التحضير)
 function whatsappMessage(o, restaurantName) {
   const hello = o.customer_name ? `مرحباً ${o.customer_name}،` : 'مرحباً،';
   const shop = restaurantName || 'مطعمنا';
@@ -62,7 +61,6 @@ export default function OrdersPanel({ restaurantId }) {
   useEffect(() => {
     setLoading(true);
     load();
-    // أي طلب جديد أو تغيّر في حالة طلب => نعيد التحميل فوراً
     const channel = supabase
       .channel(`restaurant-orders-${restaurantId}`)
       .on(
@@ -76,7 +74,6 @@ export default function OrdersPanel({ restaurantId }) {
     };
   }, [restaurantId, load]);
 
-  // اسم المطعم لنص رسالة واتساب
   useEffect(() => {
     supabase
       .from('restaurants')
@@ -95,20 +92,25 @@ export default function OrdersPanel({ restaurantId }) {
     setBusyId(null);
   }
 
-  const active = orders.filter((o) => ACTIVE.includes(o.status)).reverse(); // الأقدم أولاً
-  const past = orders.filter((o) => !ACTIVE.includes(o.status));
+  const active = useMemo(() => orders.filter((o) => ACTIVE.includes(o.status)).reverse(), [orders]);
+  const past = useMemo(() => orders.filter((o) => !ACTIVE.includes(o.status)), [orders]);
   const list = view === 'active' ? active : past;
-  const pendingCount = orders.filter((o) => o.status === 'pending').length;
+  const pendingIds = useMemo(
+    () => orders.filter((o) => o.status === 'pending').map((o) => o.id),
+    [orders]
+  );
 
   return (
     <div>
-      <div className="mb-4 flex gap-2 text-sm font-medium">
+      <div className="mb-4 flex flex-wrap items-center gap-2 text-sm font-medium">
         <button
           onClick={() => setView('active')}
           className={`rounded-full px-4 py-1.5 ${view === 'active' ? 'bg-pine text-white' : 'bg-white border border-line'}`}
         >
           الجارية ({active.length})
-          {pendingCount > 0 && <span className="ms-2 rounded-full bg-saffron px-2 text-ink">{pendingCount} جديد</span>}
+          {pendingIds.length > 0 && (
+            <span className="ms-2 rounded-full bg-saffron px-2 text-ink">{pendingIds.length} جديد</span>
+          )}
         </button>
         <button
           onClick={() => setView('past')}
@@ -116,7 +118,7 @@ export default function OrdersPanel({ restaurantId }) {
         >
           السابقة
         </button>
-            <OrderSoundAlert pendingIds={orders.filter((o) => o.status === 'pending').map((o) => o.id)} />
+        <OrderSoundAlert pendingIds={pendingIds} />
       </div>
 
       {error && <p className="mb-3 rounded-lg bg-danger/10 p-3 text-sm text-danger">{error}</p>}
@@ -158,7 +160,7 @@ export default function OrdersPanel({ restaurantId }) {
               </p>
 
               <ul className="mt-3 divide-y divide-line text-sm">
-                {o.order_items.map((it) => (
+                {(o.order_items || []).map((it) => (
                   <li key={it.id} className="flex justify-between py-1.5">
                     <span>
                       {it.quantity} × {it.item_name}
