@@ -17,7 +17,7 @@ export default function HomePage() {
       .order('is_open', { ascending: false })
       .order('name')
       .then(({ data, error }) => {
-        if (error) setError('تعذّر تحميل المطاعم، حاول مرة أخرى.');
+        if (error) setError('تعذّر تحميل القائمة، حاول مرة أخرى.');
         else setRestaurants(data || []);
         setLoading(false);
       });
@@ -27,16 +27,16 @@ export default function HomePage() {
     <div>
       <section className="mb-8">
         <h1 className="font-display text-3xl font-bold leading-tight sm:text-4xl">
-          اطلب الآن، واستلم طلبك من الفرع
+          اطلب الآن بكل سهولة من القائمة
         </h1>
-        <p className="mt-2 text-ink/70">بدون توصيل وبدون رسوم إضافية. الدفع عند الاستلام.</p>
+        <p className="mt-2 text-ink/70">وقتك ثمين.. لحظات وطلبك جاهز!</p>
       </section>
 
-      {loading && <p className="py-12 text-center text-ink/60">جاري تحميل المطاعم...</p>}
+      {loading && <p className="py-12 text-center text-ink/60">جاري التحميل...</p>}
       {error && <p className="rounded-lg bg-danger/10 p-4 text-danger">{error}</p>}
       {!loading && !error && restaurants.length === 0 && (
         <p className="rounded-lg border border-dashed border-line p-8 text-center text-ink/60">
-          لا توجد مطاعم متاحة حالياً.
+          لا توجد مطاعم أو كافيهات متاحة حالياً.
         </p>
       )}
 
@@ -69,7 +69,7 @@ export default function HomePage() {
                 </div>
                 {r.branch_name && <p className="text-sm text-ink/70">فرع {r.branch_name}</p>}
                 <p className="mt-2 text-sm text-ink/60">
-                  الاستلام من: {[r.address, r.city].filter(Boolean).join('، ') || 'غير محدد'}
+                  {[r.address, r.city].filter(Boolean).join('، ') || 'غير محدد'}
                 </p>
               </div>
             </Link>
