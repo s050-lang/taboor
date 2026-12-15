@@ -10,6 +10,7 @@ export default function OrderTableServiceBox({ restaurantId, restaurant, initial
   const [customMsg, setCustomMsg] = useState('');
   const [sending, setSending] = useState(false);
   const [sentSuccess, setSentSuccess] = useState(false);
+  const [errMsg, setErrMsg] = useState('');
 
   const quickServices =
     Array.isArray(restaurant?.service_options) && restaurant.service_options.length > 0
@@ -19,15 +20,17 @@ export default function OrderTableServiceBox({ restaurantId, restaurant, initial
   async function sendCall(callType, message = '') {
     if (sending || !table) return;
     setSending(true);
-    const { error } = await supabase.from('waiter_requests').insert({
-      restaurant_id: restaurantId,
-      table_number: String(table),
-      call_type: callType,
-      message: message.trim() || null,
-      status: 'pending',
+    setErrMsg('');
+    const { error } = await supabase.rpc('send_waiter_call', {
+      p_restaurant_id: restaurantId,
+      p_table_number: String(table),
+      p_call_type: callType,
+      p_message: message.trim() || null,
     });
     setSending(false);
-    if (!error) {
+    if (error) {
+      setErrMsg(`تعذّر الإرسال: ${error.message}`);
+    } else {
       setCustomMsg('');
       setSentSuccess(true);
       setTimeout(() => setSentSuccess(false), 2500);
@@ -49,16 +52,8 @@ export default function OrderTableServiceBox({ restaurantId, restaurant, initial
 
       {editing || !table ? (
         <form onSubmit={(e) => { e.preventDefault(); if (tempTable.trim()) { setTable(tempTable.trim()); setEditing(false); } }} className="flex gap-2">
-          <input
-            type="text"
-            value={tempTable}
-            onChange={(e) => setTempTable(e.target.value)}
-            placeholder="أدخل رقم طاولتك (مثال: 4)"
-            className="min-w-0 flex-1 rounded-xl border border-line bg-white px-3 py-2 text-xs font-bold outline-none focus:border-pine"
-          />
-          <button type="submit" disabled={!tempTable.trim()} className="rounded-xl bg-pine px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
-            تأكيد
-          </button>
+          <input type="text" value={tempTable} onChange={(e) => setTempTable(e.target.value)} placeholder="رقم الطاولة (مثال: 4)" className="min-w-0 flex-1 rounded-xl border border-line bg-white px-3 py-2 text-base font-bold outline-none focus:border-pine" />
+          <button type="submit" disabled={!tempTable.trim()} className="shrink-0 rounded-xl bg-pine px-4 py-2 text-sm font-bold text-white disabled:opacity-50">تأكيد</button>
         </form>
       ) : sentSuccess ? (
         <p className="py-3 text-center text-xs font-bold text-emerald-700">✓ تم إرسال طلبك للنادل بنجاح!</p>
@@ -72,11 +67,10 @@ export default function OrderTableServiceBox({ restaurantId, restaurant, initial
             ))}
           </div>
           <form onSubmit={(e) => { e.preventDefault(); if (customMsg.trim()) sendCall('طلب مخصص', customMsg); }} className="flex gap-1.5">
-            <input type="text" value={customMsg} onChange={(e) => setCustomMsg(e.target.value)} placeholder="أو اكتب طلباً مخصصاً..." className="min-w-0 flex-1 rounded-xl border border-line bg-white px-3 py-1.5 text-xs outline-none focus:border-pine" />
-            <button type="submit" disabled={sending || !customMsg.trim()} className="rounded-xl bg-pine px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-50">
-              إرسال
-            </button>
+            <input type="text" value={customMsg} onChange={(e) => setCustomMsg(e.target.value)} placeholder="أو اكتب طلباً مخصصاً..." className="min-w-0 flex-1 rounded-xl border border-line bg-white px-3 py-2 text-base outline-none focus:border-pine" />
+            <button type="submit" disabled={sending || !customMsg.trim()} className="shrink-0 rounded-xl bg-pine px-4 py-2 text-sm font-bold text-white disabled:opacity-50">إرسال</button>
           </form>
+          {errMsg && <p className="mt-2 text-xs text-danger">{errMsg}</p>}
         </>
       )}
     </section>
