@@ -7,26 +7,12 @@ import { useAuth } from './AuthProvider';
 
 function TaboorLogo() {
   return (
-    <svg
-      width="34"
-      height="34"
-      viewBox="0 0 40 40"
-      fill="none"
-      xmlns="http://w3.org"
-      className="shrink-0"
-      aria-hidden="true"
-    >
+    <svg width="34" height="34" viewBox="0 0 40 40" fill="none" xmlns="http://w3.org" className="shrink-0" aria-hidden="true">
       <rect width="40" height="40" rx="12" fill="currentColor" className="text-pine" />
       <rect x="9" y="11" width="14" height="3.2" rx="1.6" fill="#FAF7F2" opacity="0.9" />
       <rect x="9" y="18.4" width="10" height="3.2" rx="1.6" fill="#FAF7F2" opacity="0.7" />
       <rect x="9" y="25.8" width="14" height="3.2" rx="1.6" fill="#FAF7F2" opacity="0.9" />
-      <path
-        d="M23.5 20.5L26.8 23.8L32.5 16.5"
-        stroke="#F4C462"
-        strokeWidth="3.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+      <path d="M23.5 20.5L26.8 23.8L32.5 16.5" stroke="#F4C462" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -51,23 +37,19 @@ export default function Navbar() {
           <Link href="/" className="group flex items-center gap-2.5 whitespace-nowrap">
             <TaboorLogo />
             <div className="flex flex-col leading-none">
-              <span className="font-display text-xl sm:text-2xl font-extrabold text-pine tracking-tight">
-                طابور
-              </span>
-              <span className="text-[10px] font-bold tracking-[0.2em] text-ink/55 uppercase mt-0.5">
-                TABOOR
-              </span>
+              <span className="font-display text-xl sm:text-2xl font-extrabold text-pine tracking-tight">طابور</span>
+              <span className="text-[10px] font-bold tracking-[0.2em] text-ink/55 uppercase mt-0.5">TABOOR</span>
             </div>
           </Link>
 
           {role === 'restaurant' && (
             <Link href="/restaurant-dashboard" className={`${linkClass} text-xs sm:text-sm`}>
-              لوحة المطعم
+              لوحة التحكم
             </Link>
           )}
           {role === 'admin' && (
             <Link href="/admin" className={`${linkClass} text-xs sm:text-sm`}>
-              لوحة الإدارة
+              إدارة المنصة
             </Link>
           )}
         </div>
@@ -77,26 +59,17 @@ export default function Navbar() {
             (isStaff ? (
               <>
                 <span className="hidden max-w-[10rem] truncate text-ink/70 md:inline">{name}</span>
-                <button
-                  onClick={signOut}
-                  className="whitespace-nowrap rounded-full border border-line px-3.5 py-1.5 font-medium hover:bg-white"
-                >
+                <button onClick={signOut} className="whitespace-nowrap rounded-full border border-line px-3.5 py-1.5 font-medium hover:bg-white">
                   خروج
                 </button>
               </>
             ) : (
               <>
-                <Link
-                  href="/partner"
-                  className="whitespace-nowrap rounded-full border border-pine/35 bg-pine/10 px-3 py-1.5 font-bold text-pine hover:bg-pine/20 transition"
-                >
+                <Link href="/partner" className="whitespace-nowrap rounded-full border border-pine/35 bg-pine/10 px-3 py-1.5 font-bold text-pine hover:bg-pine/20 transition">
                   انضم كشريك
                 </Link>
-                <Link
-                  href="/login"
-                  className="whitespace-nowrap rounded-full bg-pine px-3.5 py-1.5 font-bold text-white hover:bg-pine-dark transition"
-                >
-                  دخول المطاعم
+                <Link href="/login" className="whitespace-nowrap rounded-full bg-pine px-3.5 py-1.5 font-bold text-white hover:bg-pine-dark transition">
+                  دخول الشركاء
                 </Link>
               </>
             ))}
