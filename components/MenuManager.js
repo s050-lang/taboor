@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { formatPrice } from '@/lib/format';
-
+import MenuImporter from './MenuImporter';
 const field = 'w-full rounded-xl border border-line bg-white px-3 py-2.5 outline-none focus:border-pine';
 const empty = { name: '', category: '', description: '', price: '', image_url: '' };
 
@@ -117,8 +117,10 @@ export default function MenuManager({ restaurantId }) {
   }
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[320px_1fr]">
-      <form onSubmit={addItem} className="h-fit space-y-3 rounded-2xl border border-line bg-white p-4">
+<div className="space-y-6">
+      <MenuImporter restaurantId={restaurantId} onImported={load} />
+      <div className="grid gap-8 lg:grid-cols-[320px_1fr]">  
+    <form onSubmit={addItem} className="h-fit space-y-3 rounded-2xl border border-line bg-white p-4">
         <h2 className="font-display text-xl font-bold">إضافة وجبة جديدة</h2>
         <input className={field} placeholder="اسم الوجبة" required value={form.name} onChange={set('name')} />
         <input className={field} placeholder="التصنيف (مثال: مشويات)" value={form.category} onChange={set('category')} />
@@ -156,5 +158,6 @@ export default function MenuManager({ restaurantId }) {
         </ul>
       </div>
     </div>
+            </div>
   );
 }
