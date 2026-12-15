@@ -52,8 +52,10 @@ export default function PartnerRequestsPanel({ onSelectPartner }) {
       ? `\nكود التفعيل الخاص بكم: *${req.activation_code}*`
       : '';
 
+    const loginLink = `\nرابط دخول لوحة تحكم المطعم:\nhttps://taboorapp.com`;
+
     const text = encodeURIComponent(
-      `مرحباً ${req?.owner_name || ''}، معك فريق منصة طابور (TABOOR).\nتم قبول طلب انضمام "${req?.restaurant_name || ''}".${codeLine}`
+      `مرحباً ${req?.owner_name || ''}، معك فريق منصة طابور (TABOOR).\nتم قبول طلب انضمام "${req?.restaurant_name || ''}".${codeLine}${loginLink}`
     );
 
     return 'https://wa.me' + '/' + digits + '?text=' + text;
