@@ -1,24 +1,29 @@
 import { NextResponse } from 'next/server';
 
-const FOOD_IMAGE_BANK = {
-  broasted: 'https://unsplash.com',
-  chicken_strips: 'https://unsplash.com',
-  burger: 'https://unsplash.com',
-  sandwich: 'https://unsplash.com',
-  shawarma: 'https://unsplash.com',
-  fries: 'https://unsplash.com',
-  hummus: 'https://unsplash.com',
-  sauce: 'https://unsplash.com',
-  salad: 'https://unsplash.com',
-  bread: 'https://unsplash.com',
-  pizza: 'https://unsplash.com',
-  grill: 'https://unsplash.com',
-  rice: 'https://unsplash.com',
-  drink: 'https://unsplash.com',
-  juice: 'https://unsplash.com',
-  dessert: 'https://unsplash.com',
-  default: 'https://unsplash.com',
+function makeFoodCardSvg(emoji, bgHex) {
+  const svg = `<svg xmlns="http://w3.org" width="300" height="300" viewBox="0 0 300 300"><rect width="300" height="300" rx="24" fill="${bgHex}"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-size="130">${emoji}</text></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+const FOOD_CARDS = {
+  broasted: makeFoodCardSvg('🍗', '#FFF3E0'),
+  burger: makeFoodCardSvg('🍔', '#FBE9E7'),
+  sandwich: makeFoodCardSvg('🌯', '#FFF8E1'),
+  fries: makeFoodCardSvg('🍟', '#FFFDE7'),
+  sauce: makeFoodCardSvg('🥣', '#F3E5F5'),
+  salad: makeFoodCardSvg('🥗', '#E8F5E9'),
+  bread: makeFoodCardSvg('🫓', '#EFEBE9'),
+  pizza: makeFoodCardSvg('🍕', '#FFEBEE'),
+  grill: makeFoodCardSvg('🍢', '#FBE9E7'),
+  rice: makeFoodCardSvg('🍛', '#FFF8E1'),
+  drink: makeFoodCardSvg('🥤', '#E1F5FE'),
+  dessert: makeFoodCardSvg('🍰', '#FCE4EC'),
+  default: makeFoodCardSvg('🍽️', '#F5F5F5'),
 };
+
+function convertArabicDigits(str) {
+  return String(str || '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+}
 
 export async function POST(req) {
   try {
@@ -47,40 +52,33 @@ export async function POST(req) {
         );
       }
       const html = await pageRes.text();
-      const baseOrigin = new URL(url).origin;
-
       sourceContent = html
         .replace(/<script[\s\S]*?<\/script>/gi, ' ')
         .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-        .replace(/<img[^>]+src=["']([^"']+)["'][^>]*>/gi, (_, src) => {
-          if (src.startsWith('data:') || src.includes('logo') || src.includes('icon')) return ' ';
-          const fullImg = src.startsWith('http')
-            ? src
-            : src.startsWith('//')
-            ? `https:${src}`
-            : `${baseOrigin}${src.startsWith('/') ? '' : '/'}${src}`;
-          return ` [IMAGE: ${fullImg}] `;
-        })
         .replace(/<[^>]+>/g, ' ')
         .replace(/\s+/g, ' ')
         .slice(0, 40000);
     }
 
+    sourceContent = convertArabicDigits(sourceContent);
+
     if (!sourceContent.trim()) {
       return NextResponse.json({ error: 'يرجى إدخال رابط صحيح أو لصق نص المنيو.' }, { status: 400 });
     }
 
-    const validKeys = Object.keys(FOOD_IMAGE_BANK).join(', ');
+    const validKeys = Object.keys(FOOD_CARDS).join(', ');
 
     const prompt = `
-استخرج جميع أصناف الطعام والمشروبات من النص التالي وأعدها بصيغة JSON Array فقط بدون أي نص إضافي.
-كل عنصر يجب أن يحتوي على الحقول التالية بالضبط:
+استخرج جميع أصناف الطعام والمشروبات وأسعارها من النص التالي وأعدها بصيغة JSON Array فقط بدون أي نص إضافي.
+قواعد مهمة جداً:
+1. ابحث بدقة عن الرقم الموجود بجانب أو تحت اسم كل وجبة (سواء كان مكتوباً بجانب ريال، ر.س، SAR، أو رقم منفرد يمثل السعر).
+2. إذا لم يذكر سعر واضح للوجبة، ضع السعر التقديري المعتاد أو 0.
+3. كل عنصر يجب أن يحتوي على الحقول التالية بالضبط:
 - "name": اسم الصنف بالعربية (نص)
 - "image_key": اختر الكلمة الأنسب للصنف من القائمة التالية فقط: [${validKeys}]
-- "price": السعر كرقم فقط بدون عملة (مثال: 25 أو 18.5)
-- "category": التصنيف بالعربية (مثال: وجبات رئيسية، مقبلات، مشروبات، حلويات)
+- "price": السعر كرقم عشري أو صحيح فقط بدون عملة (مثال: 25 أو 18.5)
+- "category": التصنيف بالعربية (مثال: وجبات رئيسية، مقبلات، صوصات، مشروبات)
 - "description": وصف مختصر للصنف إن وجد أو نص فارغ ""
-- "image_url": رابط الصورة المطابق للصنف من علامات [IMAGE: ...] إن وجد بجانبه وكان صورة طعام حقيقية، وإلا اتركه فارغاً ""
 
 النص:
 ${sourceContent}
@@ -122,14 +120,14 @@ ${sourceContent}
     const rawItems = JSON.parse(textOutput);
 
     const items = (Array.isArray(rawItems) ? rawItems : []).map((item) => {
-      let finalImg = String(item.image_url || '').trim();
-      if (!finalImg || !finalImg.startsWith('http')) {
-        const key = String(item.image_key || '').trim();
-        finalImg = FOOD_IMAGE_BANK[key] || FOOD_IMAGE_BANK.default;
-      }
+      const key = String(item.image_key || '').trim();
+      const numericPrice = parseFloat(convertArabicDigits(String(item.price || '0')).replace(/[^\d.]/g, '')) || 0;
       return {
-        ...item,
-        image_url: finalImg,
+        name: String(item.name || '').trim(),
+        price: numericPrice,
+        category: String(item.category || '').trim(),
+        description: String(item.description || '').trim(),
+        image_url: FOOD_CARDS[key] || FOOD_CARDS.default,
       };
     });
 
