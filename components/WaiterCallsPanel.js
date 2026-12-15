@@ -11,13 +11,12 @@ export default function WaiterCallsPanel({ restaurantId }) {
 
   const loadCalls = useCallback(async () => {
     if (!restaurantId) return;
-    const { data } = await supabase
-      .from('waiter_requests')
-      .select('*')
-      .eq('restaurant_id', restaurantId)
-      .eq('status', 'pending')
-      .order('created_at', { ascending: true });
-    setCalls(data || []);
+    const { data, error } = await supabase.rpc('get_restaurant_waiter_calls', {
+      p_restaurant_id: restaurantId,
+    });
+    if (!error && Array.isArray(data)) {
+      setCalls(data);
+    }
   }, [restaurantId]);
 
   useEffect(() => {
@@ -39,7 +38,7 @@ export default function WaiterCallsPanel({ restaurantId }) {
 
   async function markDone(id) {
     setBusyId(id);
-    const { error } = await supabase.from('waiter_requests').update({ status: 'completed' }).eq('id', id);
+    const { error } = await supabase.rpc('complete_waiter_call', { p_call_id: id });
     if (!error) setCalls((prev) => prev.filter((c) => c.id !== id));
     setBusyId(null);
   }
