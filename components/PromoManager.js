@@ -36,18 +36,21 @@ export default function PromoManager({ restaurantId }) {
     if (!cleanCode) return;
 
     setBusy(true);
-    const { error: insertErr } = await supabase.from('promo_codes').insert({
-      restaurant_id: restaurantId,
-      code: cleanCode,
-      discount_type: discountType,
-      discount_value: Number(discountValue),
-      min_order: Number(minOrder) || 0,
-      is_active: true,
+    const { error: rpcErr } = await supabase.rpc('create_promo_code', {
+      p_restaurant_id: restaurantId,
+      p_code: cleanCode,
+      p_discount_type: discountType,
+      p_discount_value: Number(discountValue),
+      p_min_order: Number(minOrder) || 0,
     });
     setBusy(false);
 
-    if (insertErr) {
-      setError('تعذّر إنشاء الكوبون (ربما الكود مكرر).');
+    if (rpcErr) {
+      setError(
+        rpcErr.message?.includes('unique') || rpcErr.message?.includes('duplicate')
+          ? 'هذا الكود موجود مسبقاً، اختر رمزاً آخر.'
+          : rpcErr.message || 'تعذّر إنشاء الكوبون.'
+      );
     } else {
       setCode('');
       setDiscountValue('');
