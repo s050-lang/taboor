@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { formatDateTime, formatPrice, normalizePhone, STATUS_LABELS } from '@/lib/format';
+import { printCashierReceipt } from '@/lib/printReceipt';
 import OrderSoundAlert from './OrderSoundAlert';
 
 const NEXT_STEP = {
@@ -95,10 +96,7 @@ export default function OrdersPanel({ restaurantId }) {
   const active = useMemo(() => orders.filter((o) => ACTIVE.includes(o.status)).reverse(), [orders]);
   const past = useMemo(() => orders.filter((o) => !ACTIVE.includes(o.status)), [orders]);
   const list = view === 'active' ? active : past;
-  const pendingIds = useMemo(
-    () => orders.filter((o) => o.status === 'pending').map((o) => o.id),
-    [orders]
-  );
+  const pendingIds = useMemo(() => orders.filter((o) => o.status === 'pending').map((o) => o.id), [orders]);
 
   return (
     <div>
@@ -108,9 +106,7 @@ export default function OrdersPanel({ restaurantId }) {
           className={`rounded-full px-4 py-1.5 ${view === 'active' ? 'bg-pine text-white' : 'bg-white border border-line'}`}
         >
           الجارية ({active.length})
-          {pendingIds.length > 0 && (
-            <span className="ms-2 rounded-full bg-saffron px-2 text-ink">{pendingIds.length} جديد</span>
-          )}
+          {pendingIds.length > 0 && <span className="ms-2 rounded-full bg-saffron px-2 text-ink">{pendingIds.length} جديد</span>}
         </button>
         <button
           onClick={() => setView('past')}
@@ -140,37 +136,57 @@ export default function OrdersPanel({ restaurantId }) {
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="font-display text-2xl font-bold text-pine" dir="ltr">
-                    #{o.order_number}
-                  </p>
+                  <p className="font-display text-2xl font-bold text-pine" dir="ltr">#{o.order_number}</p>
                   <p className="text-xs text-ink/60">{formatDateTime(o.created_at)}</p>
                 </div>
-                <span className="rounded-full bg-pine-soft px-3 py-1 text-xs font-medium text-pine">
-                  {STATUS_LABELS[o.status]}
-                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => printCashierReceipt(o, restaurantName)}
+                    className="rounded-full border border-line bg-cream/60 px-3 py-1 text-xs font-bold text-ink hover:bg-cream"
+                  >
+                    🖨️ طباعة
+                  </button>
+                  <span className="rounded-full bg-pine-soft px-3 py-1 text-xs font-medium text-pine">
+                    {STATUS_LABELS[o.status]}
+                  </span>
+                </div>
               </div>
 
               <p className="mt-2 text-sm">
                 {o.customer_name || 'عميل'}{' '}
                 {o.customer_phone && (
-                  <a href={`tel:${o.customer_phone}`} className="text-pine underline" dir="ltr">
-                    {o.customer_phone}
-                  </a>
+                  <a href={`tel:${o.customer_phone}`} className="text-pine underline" dir="ltr">{o.customer_phone}</a>
                 )}
               </p>
 
               <ul className="mt-3 divide-y divide-line text-sm">
                 {(o.order_items || []).map((it) => (
-                  <li key={it.id} className="flex justify-between py-1.5">
-                    <span>
-                      {it.quantity} × {it.item_name}
-                    </span>
-                    <span className="text-ink/60">{formatPrice(it.line_total)}</span>
+                  <li key={it.id} className="py-1.5">
+                    <div className="flex justify-between">
+                      <span>{it.quantity} × {it.item_name}</span>
+                      <span className="text-ink/60">{formatPrice(it.line_total)}</span>
+                    </div>
+                    {it.selected_options && <p className="text-xs font-medium text-pine">+ {it.selected_options}</p>}
                   </li>
                 ))}
               </ul>
 
+              {Number(o.discount_amount) > 0 && (
+                <p className="mt-2 flex justify-between text-xs font-bold text-emerald-700">
+                  <span>كوبون خصم ({o.promo_code})</span>
+                  <span>- {formatPrice(o.discount_amount)}</span>
+                </p>
+              )}
+
               {o.notes && <p className="mt-2 rounded-lg bg-saffron-soft p-2 text-sm">ملاحظة: {o.notes}</p>}
+
+              {o.rating && (
+                <div className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">
+                  <strong>تقييم العميل:</strong> {'★'.repeat(o.rating)}
+                  {o.review_comment && ` — "${o.review_comment}"`}
+                </div>
+              )}
 
               <p className="mt-3 flex justify-between font-bold">
                 <span>الإجمالي (نقداً عند الاستلام)</span>
@@ -179,7 +195,7 @@ export default function OrdersPanel({ restaurantId }) {
 
               {intlPhone && (
                 <a
-                  href={`https://wa.me/${intlPhone}?text=${encodeURIComponent(whatsappMessage(o, restaurantName))}`}
+                  href={`https://wa.me{intlPhone}?text=${encodeURIComponent(whatsappMessage(o, restaurantName))}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className={`mt-4 flex items-center justify-center gap-2 rounded-xl py-2.5 font-bold transition ${
