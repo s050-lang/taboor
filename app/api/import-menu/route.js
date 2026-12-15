@@ -1,5 +1,25 @@
 import { NextResponse } from 'next/server';
 
+const FOOD_IMAGE_BANK = {
+  broasted: 'https://unsplash.com',
+  chicken_strips: 'https://unsplash.com',
+  burger: 'https://unsplash.com',
+  sandwich: 'https://unsplash.com',
+  shawarma: 'https://unsplash.com',
+  fries: 'https://unsplash.com',
+  hummus: 'https://unsplash.com',
+  sauce: 'https://unsplash.com',
+  salad: 'https://unsplash.com',
+  bread: 'https://unsplash.com',
+  pizza: 'https://unsplash.com',
+  grill: 'https://unsplash.com',
+  rice: 'https://unsplash.com',
+  drink: 'https://unsplash.com',
+  juice: 'https://unsplash.com',
+  dessert: 'https://unsplash.com',
+  default: 'https://unsplash.com',
+};
+
 export async function POST(req) {
   try {
     const { url, rawText } = await req.json();
@@ -50,11 +70,13 @@ export async function POST(req) {
       return NextResponse.json({ error: 'يرجى إدخال رابط صحيح أو لصق نص المنيو.' }, { status: 400 });
     }
 
+    const validKeys = Object.keys(FOOD_IMAGE_BANK).join(', ');
+
     const prompt = `
 استخرج جميع أصناف الطعام والمشروبات من النص التالي وأعدها بصيغة JSON Array فقط بدون أي نص إضافي.
 كل عنصر يجب أن يحتوي على الحقول التالية بالضبط:
 - "name": اسم الصنف بالعربية (نص)
-- "english_query": اسم الصنف بالإنجليزية في كلمتين أو ثلاث لوصف الطبق (مثال: "ketchup packets", "hummus plate", "burger bun", "broasted fried chicken")
+- "image_key": اختر الكلمة الأنسب للصنف من القائمة التالية فقط: [${validKeys}]
 - "price": السعر كرقم فقط بدون عملة (مثال: 25 أو 18.5)
 - "category": التصنيف بالعربية (مثال: وجبات رئيسية، مقبلات، مشروبات، حلويات)
 - "description": وصف مختصر للصنف إن وجد أو نص فارغ ""
@@ -99,12 +121,11 @@ ${sourceContent}
     const textOutput = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
     const rawItems = JSON.parse(textOutput);
 
-    const imgHost = ['image', 'pollinations', 'ai'].join('.');
-    const items = (Array.isArray(rawItems) ? rawItems : []).map((item, idx) => {
+    const items = (Array.isArray(rawItems) ? rawItems : []).map((item) => {
       let finalImg = String(item.image_url || '').trim();
       if (!finalImg || !finalImg.startsWith('http')) {
-        const q = encodeURIComponent(`${item.english_query || 'delicious food'} professional food photography`);
-        finalImg = `https://${imgHost}/prompt/${q}?width=500&height=500&nologo=true&seed=${idx + 10}`;
+        const key = String(item.image_key || '').trim();
+        finalImg = FOOD_IMAGE_BANK[key] || FOOD_IMAGE_BANK.default;
       }
       return {
         ...item,
