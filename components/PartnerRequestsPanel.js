@@ -52,7 +52,7 @@ export default function PartnerRequestsPanel({ onSelectPartner }) {
     `مرحباً ${req?.owner_name || ''}، معك فريق منصة طابور (TABOOR). تم قبول طلب انضمام "${req?.restaurant_name || ''}"`
   );
 
-return `https://wa.me{intl}?text=${text}`;
+return 'https://wa.me' + '/' + digits + '?text=' + text;
 }
 }
   return (
