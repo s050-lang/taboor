@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { formatDateTime, formatPrice, normalizePhone, STATUS_LABELS } from '@/lib/format';
 import { printCashierReceipt } from '@/lib/printReceipt';
 import OrderSoundAlert from './OrderSoundAlert';
-
+import WaiterCallsPanel from './WaiterCallsPanel';
 const NEXT_STEP = {
   pending: { to: 'preparing', label: 'بدء التحضير' },
   preparing: { to: 'ready_for_pickup', label: 'جاهز للاستلام' },
@@ -100,6 +100,7 @@ export default function OrdersPanel({ restaurantId }) {
 
   return (
     <div>
+    <WaiterCallsPanel restaurantId={restaurantId} />
       <div className="mb-4 flex flex-wrap items-center gap-2 text-sm font-medium">
         <button
           onClick={() => setView('active')}
