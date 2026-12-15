@@ -8,15 +8,15 @@ import { normalizePhone, safeNext } from '@/lib/format';
 function phoneToInternalEmail(rawPhone) {
   const clean = normalizePhone(rawPhone);
   if (!/^05\d{8}$/.test(clean)) return null;
-  return `${clean}@https://taboorapp.com`;
+  return `taboor.${clean}@gmail.com`;
 }
 
 function LoginForm() {
   const router = useRouter();
   const next = safeNext(useSearchParams().get('next'));
-  const [mode, setMode] = useState('partner_login'); // 'partner_login' | 'partner_signup' | 'admin'
+  const [mode, setMode] = useState('partner_login');
   const [phone, setPhone] = useState('');
-  const [fullName, setFullName] = useState('');
+  const [activationCode, setActivationCode] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -56,26 +56,39 @@ function LoginForm() {
       }
       router.push(next === '/' ? '/restaurant-dashboard' : next);
     } else {
+      const { data: restaurantName, error: verifyErr } = await supabase.rpc('verify_partner_activation', {
+        p_phone: cleanPhone,
+        p_code: activationCode,
+      });
+
+      if (verifyErr) {
+        setBusy(false);
+        setError(verifyErr.message);
+        return;
+      }
+
       const { data, error: signUpErr } = await supabase.auth.signUp({
         email: internalEmail,
         password,
         options: {
-          data: { full_name: fullName.trim() || 'شريك طابور', phone: cleanPhone },
+          data: { full_name: restaurantName || 'شريك طابور', phone: cleanPhone },
         },
       });
       setBusy(false);
+
       if (signUpErr) {
         setError(
           signUpErr.message.includes('already registered')
-            ? 'هذا الرقم مسجل مسبقاً، اختر "تسجيل الدخول".'
-            : 'تعذّر إنشاء الحساب، تأكد أن كلمة المرور 6 أحرف أو أرقام على الأقل.'
+            ? 'هذا الرقم مفعّل مسبقاً، اختر "تسجيل الدخول".'
+            : `تعذّر إنشاء الحساب: ${signUpErr.message}`
         );
         return;
       }
+
       if (data.session) {
         router.push(next === '/' ? '/restaurant-dashboard' : next);
       } else {
-        setError('تأكد من إيقاف خيار Confirm Email في إعدادات Supabase ليتم الدخول مباشرة.');
+        setError('تأكد من إيقاف خيار Confirm Email في إعدادات Supabase ثم جرب تسجيل الدخول.');
       }
     }
   }
@@ -131,16 +144,6 @@ function LoginForm() {
           />
         ) : (
           <>
-            {mode === 'partner_signup' && (
-              <input
-                className={field}
-                placeholder="اسم المطعم أو المسؤول"
-                type="text"
-                required
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-              />
-            )}
             <input
               className={field}
               placeholder="رقم الجوال (05xxxxxxxx)"
@@ -151,6 +154,18 @@ function LoginForm() {
               onChange={(e) => setPhone(e.target.value)}
               dir="ltr"
             />
+            {mode === 'partner_signup' && (
+              <input
+                className={`${field} uppercase tracking-widest font-bold`}
+                placeholder="كود التفعيل الخاص بالمطعم (مثال: A4B92C)"
+                type="text"
+                maxLength={10}
+                required
+                value={activationCode}
+                onChange={(e) => setActivationCode(e.target.value.toUpperCase())}
+                dir="ltr"
+              />
+            )}
           </>
         )}
 
@@ -171,7 +186,7 @@ function LoginForm() {
           disabled={busy}
           className="w-full rounded-xl bg-pine py-3 font-bold text-white hover:bg-pine-dark disabled:opacity-60"
         >
-          {busy ? 'لحظات...' : mode === 'partner_signup' ? 'إنشاء الحساب' : 'دخول'}
+          {busy ? 'لحظات...' : mode === 'partner_signup' ? 'تفعيل الحساب والدخول' : 'دخول'}
         </button>
       </form>
 
