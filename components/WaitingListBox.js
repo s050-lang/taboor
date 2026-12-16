@@ -161,7 +161,11 @@ export default function WaitingListBox({ restaurant }) {
 
       setTicket(freshTicket);
 
-      if (freshTicket.status === 'seated' || freshTicket.status === 'skipped' || freshTicket.status === 'cancelled') {
+      if (
+        freshTicket.status === 'seated' ||
+        freshTicket.status === 'skipped' ||
+        freshTicket.status === 'cancelled'
+      ) {
         if (storageKey) localStorage.removeItem(storageKey);
         setAheadTickets([]);
         return;
@@ -254,11 +258,7 @@ export default function WaitingListBox({ restaurant }) {
   }
 
   async function verifyLocationEligibility() {
-    if (!geoEnabled) {
-      return { ok: true, distanceKm: null };
-    }
-
-    if (!hasCoordinates) {
+    if (!geoEnabled || !hasCoordinates) {
       return { ok: true, distanceKm: null };
     }
 
@@ -327,7 +327,11 @@ export default function WaitingListBox({ restaurant }) {
     try {
       saveGuestInfo({ name: cleanName, phone: cleanPhone });
 
-      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+      if (
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        Notification.permission === 'default'
+      ) {
         await Notification.requestPermission().catch(() => null);
       }
 
@@ -357,7 +361,9 @@ export default function WaitingListBox({ restaurant }) {
         .single();
 
       if (insertError) {
-        setErrorMsg('تعذّر تسجيلك في قائمة الانتظار، حاول مرة أخرى.');
+        setErrorMsg(
+          `تعذّر تسجيلك في قائمة الانتظار (${insertError.code || 'err'}): ${insertError.message}`
+        );
         return;
       }
 
@@ -367,8 +373,8 @@ export default function WaitingListBox({ restaurant }) {
 
       setTicket(created);
       await refreshTicketAndAhead(created);
-    } catch {
-      setErrorMsg('حدث خطأ أثناء الانضمام للانتظار.');
+    } catch (err) {
+      setErrorMsg(err?.message || 'حدث خطأ أثناء الانضمام للانتظار.');
     } finally {
       setSubmitting(false);
     }
@@ -416,7 +422,8 @@ export default function WaitingListBox({ restaurant }) {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="text-xs font-bold text-ink/60">
-              قائمة الانتظار — {ticket.section === 'families' ? 'قسم العوائل' : 'قسم الأفراد / الشباب'}
+              قائمة الانتظار —{' '}
+              {ticket.section === 'families' ? 'قسم العوائل' : 'قسم الأفراد / الشباب'}
             </p>
             <div className="mt-1 flex items-baseline gap-3">
               <span className="font-display text-4xl font-black text-pine">
@@ -440,9 +447,7 @@ export default function WaitingListBox({ restaurant }) {
         {isCalled ? (
           <div className="mt-4 space-y-3 rounded-2xl border border-emerald-500/50 bg-white p-4">
             <div className="space-y-1">
-              <p className="text-base font-black text-emerald-800">
-                طاولتك جاهزة
-              </p>
+              <p className="text-base font-black text-emerald-800">طاولتك جاهزة</p>
               <p className="text-sm leading-relaxed text-ink/80">
                 حياك الله يا {ticket.customer_name}، طاولتك بانتظارك بكل ود ونتشرف بخدمتك.
               </p>
