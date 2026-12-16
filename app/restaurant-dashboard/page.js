@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/components/AuthProvider';
 import RoleGuard from '@/components/RoleGuard';
@@ -13,6 +13,8 @@ import ServiceOptionsManager from '@/components/ServiceOptionsManager';
 import RestaurantLogoUploader from '@/components/RestaurantLogoUploader';
 import RestaurantSettingsPanel from '@/components/RestaurantSettingsPanel';
 import QueueManagerPanel from '@/components/QueueManagerPanel';
+
+const ACTIVE_ORDER_STATUSES = ['pending', 'confirmed', 'preparing', 'ready'];
 
 function isWithinWorkingHours(openTime, closeTime) {
   if (!openTime || !closeTime) return false;
@@ -57,12 +59,29 @@ async function copyTextSafely(text) {
   document.body.removeChild(input);
 }
 
+function CountBadge({ count, isActive }) {
+  const safe = Math.max(0, Number(count) || 0);
+  if (safe <= 0) return null;
+
+  return (
+    <span
+      className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-black leading-none ${
+        isActive ? 'bg-pine text-white' : 'bg-amber-600 text-white'
+      }`}
+    >
+      {safe > 99 ? '99+' : safe}
+    </span>
+  );
+}
+
 function Dashboard() {
   const { user } = useAuth();
   const [restaurants, setRestaurants] = useState([]);
   const [rid, setRid] = useState(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('orders');
+  const [ordersCount, setOrdersCount] = useState(0);
+  const [queueCount, setQueueCount] = useState(0);
   const [copiedScreen, setCopiedScreen] = useState(false);
   const [savingHours, setSavingHours] = useState(false);
   const [hoursSavedMsg, setHoursSavedMsg] = useState(false);
@@ -96,6 +115,71 @@ function Dashboard() {
     () => restaurants.find((r) => r.id === rid) || null,
     [restaurants, rid]
   );
+
+  const loadLiveCounts = useCallback(async () => {
+    if (!rid) {
+      setOrdersCount(0);
+      setQueueCount(0);
+      return;
+    }
+
+    const [{ count: oCount, error: oErr }, { count: qCount, error: qErr }] =
+      await Promise.all([
+        supabase
+          .from('orders')
+          .select('id', { count: 'exact', head: true })
+          .eq('restaurant_id', rid)
+          .in('status', ACTIVE_ORDER_STATUSES),
+        supabase
+          .from('queue_tickets')
+          .select('id', { count: 'exact', head: true })
+          .eq('restaurant_id', rid)
+          .in('status', ['waiting', 'called']),
+      ]);
+
+    if (!oErr) {
+      setOrdersCount(Number(oCount) || 0);
+    }
+    if (!qErr) {
+      setQueueCount(Number(qCount) || 0);
+    }
+  }, [rid]);
+
+  useEffect(() => {
+    if (!rid) return;
+
+    loadLiveCounts();
+    const poll = setInterval(loadLiveCounts, 6000);
+
+    const channel = supabase
+      .channel(`dashboard-badges-${rid}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'orders',
+          filter: `restaurant_id=eq.${rid}`,
+        },
+        () => loadLiveCounts()
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'queue_tickets',
+          filter: `restaurant_id=eq.${rid}`,
+        },
+        () => loadLiveCounts()
+      )
+      .subscribe();
+
+    return () => {
+      clearInterval(poll);
+      supabase.removeChannel(channel);
+    };
+  }, [rid, loadLiveCounts]);
 
   function updateRestaurantById(targetId, patch) {
     setRestaurants((list) =>
@@ -208,19 +292,25 @@ function Dashboard() {
   }
 
   const tabs = useMemo(() => {
-    const baseTabs = [['orders', 'الطلبات']];
+    const baseTabs = [
+      { key: 'orders', label: 'الطلبات', count: ordersCount },
+    ];
     if (restaurant?.queue_enabled) {
-      baseTabs.push(['queue', '🪑 قائمة الانتظار']);
+      baseTabs.push({
+        key: 'queue',
+        label: '🪑 قائمة الانتظار',
+        count: queueCount,
+      });
     }
     baseTabs.push(
-      ['menu', 'المنيو'],
-      ['promos', 'الكوبونات'],
-      ['services', '🔔 خدمات الطاولة'],
-      ['settings', '⚙️ الإعدادات'],
-      ['qr', 'رمز QR']
+      { key: 'menu', label: 'المنيو' },
+      { key: 'promos', label: 'الكوبونات' },
+      { key: 'services', label: '🔔 خدمات الطاولة' },
+      { key: 'settings', label: '⚙️ الإعدادات' },
+      { key: 'qr', label: 'رمز QR' }
     );
     return baseTabs;
-  }, [restaurant?.queue_enabled]);
+  }, [restaurant?.queue_enabled, ordersCount, queueCount]);
 
   if (loading) {
     return <p className="py-12 text-center text-ink/60">جاري التحميل...</p>;
@@ -367,20 +457,24 @@ function Dashboard() {
       </form>
 
       <div className="mb-6 flex flex-wrap gap-2 border-b border-line">
-        {tabs.map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setTab(key)}
-            className={`-mb-px border-b-2 px-4 py-2 font-medium transition ${
-              tab === key
-                ? 'border-pine text-pine'
-                : 'border-transparent text-ink/60 hover:text-ink'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
+        {tabs.map((item) => {
+          const isActive = tab === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setTab(item.key)}
+              className={`-mb-px inline-flex items-center gap-2 border-b-2 px-4 py-2 font-medium transition ${
+                isActive
+                  ? 'border-pine text-pine'
+                  : 'border-transparent text-ink/60 hover:text-ink'
+              }`}
+            >
+              <span>{item.label}</span>
+              <CountBadge count={item.count} isActive={isActive} />
+            </button>
+          );
+        })}
       </div>
 
       {tab === 'orders' && <OrdersPanel restaurantId={rid} />}
