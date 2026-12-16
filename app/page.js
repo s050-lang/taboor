@@ -251,7 +251,7 @@ export default function HomePage() {
                       {r.branch_name && r.city ? r.city : ''}
                     </span>
                     <span className="shrink-0 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-bold text-amber-900">
-                      ⏱️ التجهيز ~{Number(r.prep_time_minutes) || 15} د
+                      ⏱️ وقت التحضير تقريبا ~{Number(r.prep_time_minutes) || 15} د
                     </span>
                   </div>
                 </div>
