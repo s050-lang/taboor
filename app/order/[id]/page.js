@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useEffect, useState } from 'react';
@@ -10,8 +9,9 @@ import { formatPrice, ORDER_STEPS } from '@/lib/format';
 import ReorderButton from '@/components/ReorderButton';
 import OrderRatingBox from '@/components/OrderRatingBox';
 import OrderTableServiceBox from '@/components/OrderTableServiceBox';
+import OrderLiveStatusCard from '@/components/OrderLiveStatusCard';
 
-const CANCELLABLE = ['pending', 'preparing'];
+const CANCELLABLE = ['pending'];
 
 export default function OrderPage() {
   const { id } = useParams();
@@ -25,7 +25,7 @@ export default function OrderPage() {
   async function fetchOrder() {
     const { data } = await supabase
       .from('orders')
-      .select('*, restaurants(name, branch_name, address, city, service_options), order_items(*)')
+      .select('*, restaurants(name, branch_name, address, city, service_options, prep_time_minutes), order_items(*)')
       .eq('id', id)
       .maybeSingle();
     setOrder(data);
@@ -41,15 +41,11 @@ export default function OrderPage() {
     fetchOrder();
     const channel = supabase
       .channel(`order-${id}`)
-      .on(
-        'postgres_changes',
-        { event: 'UPDATE', schema: 'public', table: 'orders', filter: `id=eq.${id}` },
-        (payload) => setOrder((o) => (o ? { ...o, ...payload.new } : o))
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders', filter: `id=eq.${id}` }, (payload) =>
+        setOrder((o) => (o ? { ...o, ...payload.new } : o))
       )
       .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    return () => { supabase.removeChannel(channel); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, user, authLoading, router]);
 
@@ -72,7 +68,8 @@ export default function OrderPage() {
 
   const r = order.restaurants;
   const cancelled = order.status === 'cancelled';
-  const currentIndex = ORDER_STEPS.findIndex((s) => s.key === order.status);
+  const normalizedStatus = order.status === 'ready_for_pickup' ? 'preparing' : order.status;
+  const currentIndex = ORDER_STEPS.findIndex((s) => s.key === normalizedStatus);
   const canCancel = CANCELLABLE.includes(order.status);
   const tableMatch = order.notes?.match(/طاولة رقم:\s*([^\s—]+)/);
   const detectedTable = tableMatch ? tableMatch[1] : '';
@@ -82,6 +79,11 @@ export default function OrderPage() {
       <p className="text-sm text-ink/60">رقم الطلب</p>
       <h1 className="font-display text-5xl font-bold text-pine" dir="ltr">#{order.order_number}</h1>
       <p className="mt-2 text-ink/70">{r?.name}{r?.branch_name && ` — ${r.branch_name}`}</p>
+
+      <OrderLiveStatusCard
+        order={order}
+        onConfirmed={(onTime) => setOrder((o) => (o ? { ...o, status: 'completed', delivered_on_time: onTime } : o))}
+      />
 
       {cancelled ? (
         <p className="mt-6 rounded-xl bg-danger/10 p-4 font-medium text-danger">تم إلغاء هذا الطلب.</p>
@@ -98,9 +100,9 @@ export default function OrderPage() {
                   </span>
                   {i < ORDER_STEPS.length - 1 && <span className={`w-0.5 flex-1 ${done ? 'bg-pine' : 'bg-line'}`} style={{ minHeight: '2rem' }} />}
                 </div>
-                <div className="pb-6">
+                <div className="pb-5">
                   <p className={`font-bold ${active || done ? '' : 'text-ink/40'}`}>{step.label}</p>
-                  {active && <p className="text-sm text-ink/60">{step.hint}</p>}
+                  {active && <p className="text-xs text-ink/60">{step.hint}</p>}
                 </div>
               </li>
             );
@@ -135,9 +137,7 @@ export default function OrderPage() {
         </div>
       </section>
 
-      {!cancelled && (
-        <OrderTableServiceBox restaurantId={order.restaurant_id} restaurant={r} initialTable={detectedTable} />
-      )}
+      {!cancelled && <OrderTableServiceBox restaurantId={order.restaurant_id} restaurant={r} initialTable={detectedTable} />}
 
       {(order.status === 'completed' || order.status === 'cancelled') && (
         <ReorderButton restaurantId={order.restaurant_id} items={order.order_items} customerName={order.customer_name} customerPhone={order.customer_phone} />
