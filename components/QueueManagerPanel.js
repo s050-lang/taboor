@@ -19,6 +19,40 @@ function getGraceRemainingSeconds(calledAt, graceMinutes, nowMs) {
   return Math.floor((calledMs + graceMs - nowMs) / 1000);
 }
 
+function toWhatsAppInternationalPhone(phone) {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('966')) return digits;
+  if (digits.startsWith('05') && digits.length === 10) {
+    return `966${digits.slice(1)}`;
+  }
+  if (digits.startsWith('5') && digits.length === 9) {
+    return `966${digits}`;
+  }
+  return digits.replace(/^0+/, '');
+}
+
+function buildGuestCallWhatsAppMessage(ticket, restaurantName) {
+  const name = ticket?.customer_name ? ` ${ticket.customer_name}` : '';
+  const ticketNum = ticket?.ticket_number ? ` (#${ticket.ticket_number})` : '';
+  const place = restaurantName ? ` في ${restaurantName}` : '';
+
+  return (
+    `حياك الله${name}، أهلاً بك${place}.\n` +
+    `طاولتك جاهزة الآن برقم${ticketNum}، نرجو منك التوجه إلى الموظف لخدمتك.`
+  );
+}
+
+function openGuestCallWhatsApp(ticket, restaurantName) {
+  if (typeof window === 'undefined') return;
+  const intlPhone = toWhatsAppInternationalPhone(ticket?.customer_phone);
+  if (!intlPhone) return;
+
+  const message = buildGuestCallWhatsAppMessage(ticket, restaurantName);
+  const waUrl = `https://wa.me/${intlPhone}?text=${encodeURIComponent(message)}`;
+  window.open(waUrl, '_blank', 'noopener,noreferrer');
+}
+
 export default function QueueManagerPanel({ restaurant }) {
   const [tickets, setTickets] = useState([]);
   const [section, setSection] = useState('families');
@@ -95,7 +129,13 @@ export default function QueueManagerPanel({ restaurant }) {
     };
   }, [restaurantId, loadQueue]);
 
-  async function updateTicketStatus(id, nextStatus) {
+  async function updateTicketStatus(ticketOrId, nextStatus) {
+    const ticketObj =
+      typeof ticketOrId === 'object' && ticketOrId !== null
+        ? ticketOrId
+        : tickets.find((t) => t.id === ticketOrId) || { id: ticketOrId };
+
+    const id = ticketObj?.id;
     if (!id || busyId) return;
     setBusyId(id);
     setErrorMsg('');
@@ -115,6 +155,10 @@ export default function QueueManagerPanel({ restaurant }) {
     if (error) {
       setErrorMsg('تعذّر تنفيذ الإجراء، يرجى المحاولة مرة أخرى.');
       return;
+    }
+
+    if (nextStatus === 'called') {
+      openGuestCallWhatsApp(ticketObj, restaurant?.name);
     }
 
     await loadQueue();
@@ -138,7 +182,7 @@ export default function QueueManagerPanel({ restaurant }) {
   async function handleCallNext() {
     if (!nextWaitingTicket || callingNext) return;
     setCallingNext(true);
-    await updateTicketStatus(nextWaitingTicket.id, 'called');
+    await updateTicketStatus(nextWaitingTicket, 'called');
     setCallingNext(false);
   }
 
@@ -212,11 +256,20 @@ export default function QueueManagerPanel({ restaurant }) {
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {activeCalledTicket.customer_phone && (
+              <button
+                type="button"
+                onClick={() => openGuestCallWhatsApp(activeCalledTicket, restaurant?.name)}
+                className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white transition hover:bg-emerald-700"
+              >
+                واتساب
+              </button>
+            )}
             <button
               type="button"
               disabled={busyId === activeCalledTicket.id}
-              onClick={() => updateTicketStatus(activeCalledTicket.id, 'seated')}
+              onClick={() => updateTicketStatus(activeCalledTicket, 'seated')}
               className="rounded-lg bg-pine px-3.5 py-1.5 font-bold text-white transition hover:bg-pine-dark disabled:opacity-50"
             >
               تأكيد الحضور
@@ -224,7 +277,7 @@ export default function QueueManagerPanel({ restaurant }) {
             <button
               type="button"
               disabled={busyId === activeCalledTicket.id}
-              onClick={() => updateTicketStatus(activeCalledTicket.id, 'skipped')}
+              onClick={() => updateTicketStatus(activeCalledTicket, 'skipped')}
               className="rounded-lg border border-danger/40 bg-white px-3 py-1.5 font-bold text-danger transition hover:bg-danger/10 disabled:opacity-50"
             >
               تخطي
@@ -338,17 +391,27 @@ export default function QueueManagerPanel({ restaurant }) {
                     <button
                       type="button"
                       disabled={busyId === ticket.id}
-                      onClick={() => updateTicketStatus(ticket.id, 'called')}
+                      onClick={() => updateTicketStatus(ticket, 'called')}
                       className="flex-1 rounded-xl bg-amber-500 py-2 text-xs font-bold text-white transition hover:bg-amber-600 disabled:opacity-50"
                     >
                       استدعاء الضيف
                     </button>
                   ) : (
                     <>
+                      {ticket.customer_phone && (
+                        <button
+                          type="button"
+                          onClick={() => openGuestCallWhatsApp(ticket, restaurant?.name)}
+                          className="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-emerald-700"
+                        >
+                          واتساب
+                        </button>
+                      )}
+
                       <button
                         type="button"
                         disabled={busyId === ticket.id}
-                        onClick={() => updateTicketStatus(ticket.id, 'seated')}
+                        onClick={() => updateTicketStatus(ticket, 'seated')}
                         className="flex-1 rounded-xl bg-pine py-2 text-xs font-bold text-white transition hover:bg-pine-dark disabled:opacity-50"
                       >
                         تأكيد الحضور
@@ -357,7 +420,7 @@ export default function QueueManagerPanel({ restaurant }) {
                       <button
                         type="button"
                         disabled={busyId === ticket.id}
-                        onClick={() => updateTicketStatus(ticket.id, 'skipped')}
+                        onClick={() => updateTicketStatus(ticket, 'skipped')}
                         className="rounded-xl border border-danger/40 px-3 py-2 text-xs font-bold text-danger transition hover:bg-danger/10 disabled:opacity-50"
                       >
                         تخطي
