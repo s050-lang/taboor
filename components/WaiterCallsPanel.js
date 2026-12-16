@@ -5,14 +5,14 @@ import { supabase } from '@/lib/supabase';
 import { formatDateTime } from '@/lib/format';
 import WaiterSoundAlert from './WaiterSoundAlert';
 
-function getCallStyle(callType = '') {
+function getCallBadgeStyle(callType = '') {
   if (callType.includes('حساب') || callType.includes('دفع') || callType.includes('فاتورة')) {
-    return { icon: '💳', badge: 'bg-emerald-100 text-emerald-900 border-emerald-300' };
+    return 'bg-emerald-100 text-emerald-900 border-emerald-300';
   }
   if (callType.includes('إضاف') || callType.includes('أدوات') || callType.includes('مناديل')) {
-    return { icon: '🍴', badge: 'bg-sky-100 text-sky-900 border-sky-300' };
+    return 'bg-sky-100 text-sky-900 border-sky-300';
   }
-  return { icon: '🙋‍♂️', badge: 'bg-amber-100 text-amber-900 border-amber-300' };
+  return 'bg-amber-100 text-amber-900 border-amber-300';
 }
 
 function getWaitingLabel(createdAt, nowMs) {
@@ -77,7 +77,7 @@ export default function WaiterCallsPanel({ restaurantId }) {
         <div className="rounded-2xl border-2 border-amber-500 bg-amber-50 p-4 shadow-md">
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-sm font-bold text-amber-950">
-              🛎️ نداءات الطاولات الحالية ({calls.length})
+              نداءات الطاولات الحالية ({calls.length})
             </h3>
             <span className="animate-pulse rounded-full bg-amber-500 px-2.5 py-0.5 text-xs font-bold text-white">
               بانتظار الخدمة
@@ -86,9 +86,9 @@ export default function WaiterCallsPanel({ restaurantId }) {
 
           <div className="grid gap-2.5 sm:grid-cols-2">
             {calls.map((c) => {
-              const style = getCallStyle(c.call_type);
+              const badgeStyle = getCallBadgeStyle(c.call_type);
               const waitingLabel = getWaitingLabel(c.created_at, nowMs);
-              const isLate = nowMs - new Date(c.created_at).getTime() >= 180000; // أكثر من 3 دقائق
+              const isLate = nowMs - new Date(c.created_at).getTime() >= 180000;
 
               return (
                 <div
@@ -102,15 +102,15 @@ export default function WaiterCallsPanel({ restaurantId }) {
                       <span className="rounded-lg bg-amber-100 px-2 py-0.5 text-xs font-extrabold text-amber-950">
                         طاولة {c.table_number}
                       </span>
-                      <span className={`rounded-lg border px-2 py-0.5 text-xs font-bold ${style.badge}`}>
-                        {style.icon} {c.call_type}
+                      <span className={`rounded-lg border px-2 py-0.5 text-xs font-bold ${badgeStyle}`}>
+                        {c.call_type}
                       </span>
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                           isLate ? 'bg-danger/10 text-danger' : 'bg-cream text-ink/70'
                         }`}
                       >
-                        ⏱️ {waitingLabel}
+                        {waitingLabel}
                       </span>
                     </div>
                     {c.message && (
@@ -125,7 +125,7 @@ export default function WaiterCallsPanel({ restaurantId }) {
                     onClick={() => markDone(c.id)}
                     className="shrink-0 rounded-xl bg-pine px-3 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
                   >
-                    ✓ تم
+                    تم التنفيذ
                   </button>
                 </div>
               );
