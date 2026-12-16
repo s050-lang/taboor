@@ -12,6 +12,7 @@ import PromoManager from '@/components/PromoManager';
 import ServiceOptionsManager from '@/components/ServiceOptionsManager';
 import RestaurantLogoUploader from '@/components/RestaurantLogoUploader';
 import RestaurantSettingsPanel from '@/components/RestaurantSettingsPanel';
+import QueueManagerPanel from '@/components/QueueManagerPanel';
 
 function isWithinWorkingHours(openTime, closeTime) {
   if (!openTime || !closeTime) return false;
@@ -96,7 +97,7 @@ function Dashboard() {
   }
 
   if (loading) return <p className="py-12 text-center text-ink/60">جاري التحميل...</p>;
-  if (!restaurant) return <p className="rounded-xl border border-dashed border-line p-8 text-center text-ink/60">لا يوجد مطعم مرتبط بحسابك بعد.</p>;
+  if (!restaurant) return <p className="rounded-xl border border-dashed border-line p-8 text-center text-ink/60">لا يوجد مكان مرتبط بحسابك بعد.</p>;
 
   return (
     <div>
@@ -134,12 +135,13 @@ function Dashboard() {
       </form>
 
       <div className="mb-6 flex flex-wrap gap-2 border-b border-line">
-        {[['orders', 'الطلبات'], ['menu', 'المنيو'], ['promos', 'الكوبونات'], ['services', '🔔 خدمات الطاولة'], ['settings', '⚙️ الإعدادات'], ['qr', 'رمز QR']].map(([key, label]) => (
+        {[['orders', 'الطلبات'], ...(restaurant.queue_enabled ? [['queue', '🪑 قائمة الانتظار']] : []), ['menu', 'المنيو'], ['promos', 'الكوبونات'], ['services', '🔔 خدمات الطاولة'], ['settings', '⚙️ الإعدادات'], ['qr', 'رمز QR']].map(([key, label]) => (
           <button key={key} onClick={() => setTab(key)} className={`-mb-px border-b-2 px-4 py-2 font-medium ${tab === key ? 'border-pine text-pine' : 'border-transparent text-ink/60'}`}>{label}</button>
         ))}
       </div>
 
       {tab === 'orders' && <OrdersPanel restaurantId={rid} />}
+      {tab === 'queue' && <QueueManagerPanel restaurant={restaurant} />}
       {tab === 'menu' && <MenuManager restaurantId={rid} />}
       {tab === 'promos' && <PromoManager restaurantId={rid} />}
       {tab === 'services' && <ServiceOptionsManager restaurant={restaurant} onUpdate={(updated) => setRestaurants((list) => list.map((r) => (r.id === rid ? updated : r)))} />}
