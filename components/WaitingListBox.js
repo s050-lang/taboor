@@ -38,7 +38,7 @@ function getGraceRemainingSeconds(calledAt, graceMinutes, nowMs) {
   return Math.floor((calledMs + graceMs - nowMs) / 1000);
 }
 
-function playAlertChime(sharedAudioCtxRef) {
+function unlockAndPlayChime(sharedAudioCtxRef, shouldPlaySound = true) {
   try {
     if (typeof window === 'undefined') return;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -53,10 +53,12 @@ function playAlertChime(sharedAudioCtxRef) {
       ctx.resume().catch(() => null);
     }
 
+    if (!shouldPlaySound) return;
+
     const notes = [
-      { freq: 659.25, delay: 0, dur: 0.2 },
-      { freq: 880, delay: 0.18, dur: 0.22 },
-      { freq: 1046.5, delay: 0.38, dur: 0.35 },
+      { freq: 659.25, delay: 0, dur: 0.22 },
+      { freq: 880, delay: 0.2, dur: 0.24 },
+      { freq: 1046.5, delay: 0.42, dur: 0.4 },
     ];
 
     notes.forEach(({ freq, delay, dur }) => {
@@ -66,7 +68,7 @@ function playAlertChime(sharedAudioCtxRef) {
       const startAt = ctx.currentTime + delay;
       osc.frequency.setValueAtTime(freq, startAt);
       gain.gain.setValueAtTime(0.001, startAt);
-      gain.gain.exponentialRampToValueAtTime(0.18, startAt + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.22, startAt + 0.03);
       gain.gain.exponentialRampToValueAtTime(0.0001, startAt + dur);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -78,10 +80,7 @@ function playAlertChime(sharedAudioCtxRef) {
   }
 }
 
-async function triggerSystemNotification(restaurantName, ticketNumber) {
-  const title = `طاولتك جاهزة — ${restaurantName || 'طابور'}`;
-  const body = `رقمك (#${ticketNumber}) وصل الآن، حياك الله ونتشرف بخدمتك.`;
-
+async function notifyBrowser(title, body, tag) {
   if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
     try {
       navigator.vibrate([220, 120, 220]);
@@ -90,13 +89,8 @@ async function triggerSystemNotification(restaurantName, ticketNumber) {
     }
   }
 
-  if (typeof window === 'undefined' || !('Notification' in window)) {
-    return { ok: false, reason: 'unsupported' };
-  }
-
-  if (Notification.permission !== 'granted') {
-    return { ok: false, reason: Notification.permission };
-  }
+  if (typeof window === 'undefined' || !('Notification' in window)) return;
+  if (Notification.permission !== 'granted') return;
 
   try {
     if ('serviceWorker' in navigator) {
@@ -104,22 +98,15 @@ async function triggerSystemNotification(restaurantName, ticketNumber) {
       if (reg?.showNotification) {
         await reg.showNotification(title, {
           body,
-          tag: `taboor-queue-${ticketNumber}`,
+          tag,
           renotify: true,
-          requireInteraction: true,
         });
-        return { ok: true, channel: 'sw' };
+        return;
       }
     }
-
-    new Notification(title, {
-      body,
-      tag: `taboor-queue-${ticketNumber}`,
-      requireInteraction: true,
-    });
-    return { ok: true, channel: 'window' };
+    new Notification(title, { body, tag });
   } catch {
-    return { ok: false, reason: 'error' };
+    // تجاهل
   }
 }
 
@@ -134,15 +121,14 @@ export default function WaitingListBox({ restaurant }) {
   const [customerPhone, setCustomerPhone] = useState('');
   const [ticket, setTicket] = useState(null);
   const [aheadTickets, setAheadTickets] = useState([]);
+  const [joinedBanner, setJoinedBanner] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [checkingGeo, setCheckingGeo] = useState(false);
   const [geoStatus, setGeoStatus] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
-  const [showNotifHelper, setShowNotifHelper] = useState(false);
-  const [notifPermission, setNotifPermission] = useState('default');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  const notifiedTicketIdsRef = useRef(new Set());
+  const notifiedCalledIdsRef = useRef(new Set());
   const audioCtxRef = useRef(null);
   const baseTitleRef = useRef('');
 
@@ -154,12 +140,20 @@ export default function WaitingListBox({ restaurant }) {
     Number.isFinite(Number(restaurant?.lng));
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && 'Notification' in window) {
-      setNotifPermission(Notification.permission);
-    }
     if (typeof document !== 'undefined' && !baseTitleRef.current) {
       baseTitleRef.current = document.title;
     }
+
+    const handleFirstInteraction = () => {
+      unlockAndPlayChime(audioCtxRef, false);
+    };
+
+    window.addEventListener('pointerdown', handleFirstInteraction, { once: true });
+    window.addEventListener('keydown', handleFirstInteraction, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', handleFirstInteraction);
+      window.removeEventListener('keydown', handleFirstInteraction);
+    };
   }, []);
 
   useEffect(() => {
@@ -181,7 +175,7 @@ export default function WaitingListBox({ restaurant }) {
 
   const refreshTicketAndAhead = useCallback(
     async (currentTicket, isCancelled = () => false) => {
-      if (!restaurantId || !currentTicket?.id) return;
+      if (!restaurantId || !currentTicket?.id) return { aheadCount: 0, freshTicket: null };
 
       const { data: freshTicket } = await supabase
         .from('queue_tickets')
@@ -189,13 +183,13 @@ export default function WaitingListBox({ restaurant }) {
         .eq('id', currentTicket.id)
         .maybeSingle();
 
-      if (isCancelled()) return;
+      if (isCancelled()) return { aheadCount: 0, freshTicket: null };
 
       if (!freshTicket) {
         setTicket(null);
         setAheadTickets([]);
         if (storageKey) localStorage.removeItem(storageKey);
-        return;
+        return { aheadCount: 0, freshTicket: null };
       }
 
       setTicket(freshTicket);
@@ -207,7 +201,7 @@ export default function WaitingListBox({ restaurant }) {
       ) {
         if (storageKey) localStorage.removeItem(storageKey);
         setAheadTickets([]);
-        return;
+        return { aheadCount: 0, freshTicket };
       }
 
       const { data: activeAhead } = await supabase
@@ -219,8 +213,10 @@ export default function WaitingListBox({ restaurant }) {
         .lt('ticket_number', freshTicket.ticket_number)
         .order('ticket_number', { ascending: true });
 
-      if (isCancelled()) return;
-      setAheadTickets(activeAhead || []);
+      if (isCancelled()) return { aheadCount: 0, freshTicket };
+      const list = activeAhead || [];
+      setAheadTickets(list);
+      return { aheadCount: list.length, freshTicket };
     },
     [restaurantId, storageKey]
   );
@@ -268,17 +264,7 @@ export default function WaitingListBox({ restaurant }) {
     };
   }, [restaurantId, ticket, refreshTicketAndAhead]);
 
-  const fireCalledAlerts = useCallback(
-    async (currentTicket) => {
-      playAlertChime(audioCtxRef);
-      await triggerSystemNotification(restaurant?.name, currentTicket.ticket_number);
-      if (typeof document !== 'undefined') {
-        document.title = `🔔 طاولتك جاهزة (#${currentTicket.ticket_number}) — ${restaurant?.name || 'طابور'}`;
-      }
-    },
-    [restaurant?.name]
-  );
-
+  // تشغيل الصوت والتنبيه تلقائياً عند استدعاء الضيف بدون زر
   useEffect(() => {
     if (!ticket || ticket.status !== 'called') {
       if (typeof document !== 'undefined' && baseTitleRef.current) {
@@ -287,46 +273,21 @@ export default function WaitingListBox({ restaurant }) {
       return;
     }
 
-    if (notifiedTicketIdsRef.current.has(ticket.id)) return;
-    notifiedTicketIdsRef.current.add(ticket.id);
+    unlockAndPlayChime(audioCtxRef, true);
 
-    fireCalledAlerts(ticket);
-  }, [ticket, fireCalledAlerts]);
+    if (typeof document !== 'undefined') {
+      document.title = `🔔 طاولتك جاهزة (#${ticket.ticket_number}) — ${restaurant?.name || 'طابور'}`;
+    }
 
-  // الدالة requestMandatoryNotificationPermission هنا (مباشرة قبل getCurrentPosition)
-  async function requestMandatoryNotificationPermission() {
-    playAlertChime(audioCtxRef);
-
-    if (typeof window === 'undefined' || !('Notification' in window)) {
-      setShowNotifHelper(true);
-      setErrorMsg(
-        'هذا المتصفح لا يفعّل إشعارات النظام مباشرة؛ ثبّت "طابور" على الشاشة الرئيسية أو فعّل الإشعارات من إعدادات المتصفح. تم تجهيز التنبيه الصوتي والمرئي داخل الصفحة.'
+    if (!notifiedCalledIdsRef.current.has(ticket.id)) {
+      notifiedCalledIdsRef.current.add(ticket.id);
+      notifyBrowser(
+        `طاولتك جاهزة — ${restaurant?.name || 'طابور'}`,
+        `رقمك (#${ticket.ticket_number}) وصل الآن، حياك الله ونتشرف بخدمتك.`,
+        `taboor-called-${ticket.id}`
       );
-      return true;
     }
-
-    let current = Notification.permission;
-    if (current === 'default') {
-      try {
-        current = await Notification.requestPermission();
-      } catch {
-        current = 'denied';
-      }
-    }
-
-    setNotifPermission(current);
-
-    if (current !== 'granted') {
-      setShowNotifHelper(true);
-      setErrorMsg(
-        'الإشعارات غير مفعّلة حالياً؛ يمكنك تفعيلها من إعدادات المتصفح/الموقع، وسيعمل التنبيه الصوتي والمرئي داخل الصفحة.'
-      );
-      return true;
-    }
-
-    setShowNotifHelper(false);
-    return true;
-  }
+  }, [ticket, restaurant?.name]);
 
   function getCurrentPosition() {
     return new Promise((resolve, reject) => {
@@ -393,8 +354,9 @@ export default function WaitingListBox({ restaurant }) {
     e.preventDefault();
     if (submitting || checkingGeo || !restaurantId) return;
 
+    unlockAndPlayChime(audioCtxRef, false);
+
     setErrorMsg('');
-    setShowNotifHelper(false);
     const cleanName = customerName.trim();
     const cleanPhone = normalizePhone(customerPhone);
     const cleanGuests = Math.max(1, Math.min(30, Number(guestsCount) || 1));
@@ -409,7 +371,9 @@ export default function WaitingListBox({ restaurant }) {
       return;
     }
 
-    await requestMandatoryNotificationPermission();
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+      await Notification.requestPermission().catch(() => null);
+    }
 
     const geoCheck = await verifyLocationEligibility();
     if (!geoCheck.ok) {
@@ -458,7 +422,18 @@ export default function WaitingListBox({ restaurant }) {
       }
 
       setTicket(created);
-      await refreshTicketAndAhead(created);
+      const { aheadCount: currentAhead } = await refreshTicketAndAhead(created);
+
+      setJoinedBanner({
+        ticketNumber: created.ticket_number,
+        aheadCount: currentAhead,
+      });
+
+      notifyBrowser(
+        `تم تسجيل دورك — ${restaurant?.name || 'طابور'}`,
+        `رقمك في الانتظار هو #${created.ticket_number} وعدد الذين أمامك ${currentAhead}.`,
+        `taboor-joined-${created.id}`
+      );
     } catch (err) {
       setErrorMsg(err?.message || 'حدث خطأ أثناء الانضمام للانتظار.');
     } finally {
@@ -478,6 +453,7 @@ export default function WaitingListBox({ restaurant }) {
     }
     setTicket(null);
     setAheadTickets([]);
+    setJoinedBanner(null);
     if (typeof document !== 'undefined' && baseTitleRef.current) {
       document.title = baseTitleRef.current;
     }
@@ -500,78 +476,105 @@ export default function WaitingListBox({ restaurant }) {
     const isGraceExpired = typeof remainingSecs === 'number' && remainingSecs <= 0;
 
     return (
-      <section
-        className={`mb-6 rounded-2xl border p-5 shadow-sm transition ${
-          isCalled
-            ? 'animate-pulse border-2 border-emerald-500 bg-emerald-50/60'
-            : 'border-line bg-white'
-        }`}
-        dir="rtl"
-      >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-bold text-ink/60">
-              قائمة الانتظار —{' '}
-              {ticket.section === 'families' ? 'قسم العوائل' : 'قسم الأفراد / الشباب'}
-            </p>
-            <div className="mt-1 flex items-baseline gap-3">
-              <span className="font-display text-4xl font-black text-pine">
+      <>
+        {isCalled && (
+          <div
+            className="fixed inset-x-0 top-0 z-50 border-b-2 border-emerald-600 bg-emerald-700 px-4 py-3 text-white shadow-lg"
+            dir="rtl"
+          >
+            <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-black">
+                  🔔 طاولتك جاهزة الآن — رقم #{ticket.ticket_number}
+                </p>
+                <p className="truncate text-[11px] text-emerald-100">
+                  حياك الله يا {ticket.customer_name}، يرجى التوجه إلى الموظف.
+                </p>
+              </div>
+              <span className="shrink-0 rounded-xl bg-white/15 px-3 py-1 text-xs font-black">
                 #{ticket.ticket_number}
-              </span>
-              <span className="rounded-full bg-cream px-3 py-1 text-xs font-bold text-ink">
-                {ticket.guests_count} {Number(ticket.guests_count) === 1 ? 'فرد' : 'أفراد'}
               </span>
             </div>
           </div>
+        )}
 
-          <button
-            type="button"
-            onClick={handleLeaveQueue}
-            className="rounded-xl border border-line bg-white px-3 py-1.5 text-xs font-bold text-ink/65 transition hover:border-danger/40 hover:text-danger"
-          >
-            إلغاء الدور
-          </button>
-        </div>
-
-        {isCalled ? (
-          <div className="mt-4 space-y-3 rounded-2xl border border-emerald-500/50 bg-white p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-base font-black text-emerald-800">
-                🔔 طاولتك جاهزة الآن
+        <section
+          className={`mb-6 rounded-2xl border p-5 shadow-sm transition ${
+            isCalled
+              ? 'border-2 border-emerald-500 bg-emerald-50/60'
+              : 'border-line bg-white'
+          }`}
+          dir="rtl"
+        >
+          {!isCalled && joinedBanner && (
+            <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-pine/25 bg-pine-soft/50 px-3.5 py-2.5 text-xs text-pine">
+              <p className="font-bold">
+                تم تسجيل دورك بنجاح — رقمك #{joinedBanner.ticketNumber} والذين أمامك {joinedBanner.aheadCount}.
               </p>
               <button
                 type="button"
-                onClick={() => fireCalledAlerts(ticket)}
-                className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                onClick={() => setJoinedBanner(null)}
+                className="text-[11px] font-bold underline"
               >
-                تشغيل الصوت والإشعار
+                إخفاء
               </button>
             </div>
-            <p className="text-sm leading-relaxed text-ink/80">
-              حياك الله يا {ticket.customer_name}، طاولتك بانتظارك بكل ود ونتشرف بخدمتك.
-            </p>
+          )}
 
-            {typeof remainingSecs === 'number' && (
-              <div className="flex items-center justify-between rounded-xl bg-paper px-3.5 py-2 text-xs">
-                <span className="font-semibold text-ink/70">
-                  {isGraceExpired
-                    ? 'انتهت مهلة الحضور — يرجى مراجعة الاستقبال'
-                    : 'الوقت المحدد للحضور:'}
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold text-ink/60">
+                قائمة الانتظار —{' '}
+                {ticket.section === 'families' ? 'قسم العوائل' : 'قسم الأفراد / الشباب'}
+              </p>
+              <div className="mt-1 flex items-baseline gap-3">
+                <span className="font-display text-4xl font-black text-pine">
+                  #{ticket.ticket_number}
                 </span>
-                <span
-                  className={`font-mono text-sm font-black ${
-                    isGraceExpired ? 'text-danger' : 'text-emerald-800'
-                  }`}
-                  dir="ltr"
-                >
-                  {isGraceExpired ? '00:00' : formatCountdown(remainingSecs)}
+                <span className="rounded-full bg-cream px-3 py-1 text-xs font-bold text-ink">
+                  {ticket.guests_count} {Number(ticket.guests_count) === 1 ? 'فرد' : 'أفراد'}
                 </span>
               </div>
-            )}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleLeaveQueue}
+              className="rounded-xl border border-line bg-white px-3 py-1.5 text-xs font-bold text-ink/65 transition hover:border-danger/40 hover:text-danger"
+            >
+              إلغاء الدور
+            </button>
           </div>
-        ) : (
-          <div className="mt-4 space-y-3">
-            <div className="grid grid-cols-2 gap-3 rounded-2xl bg-paper/80 p-4 text-center">
+
+          {isCalled ? (
+            <div className="mt-4 space-y-3 rounded-2xl border border-emerald-500/50 bg-white p-4">
+              <p className="text-base font-black text-emerald-800">
+                🔔 طاولتك جاهزة الآن
+              </p>
+              <p className="text-sm leading-relaxed text-ink/80">
+                حياك الله يا {ticket.customer_name}، طاولتك جاهزة الآن ونتشرف بتوجهك إلى الموظف.
+              </p>
+
+              {typeof remainingSecs === 'number' && (
+                <div className="flex items-center justify-between rounded-xl bg-paper px-3.5 py-2 text-xs">
+                  <span className="font-semibold text-ink/70">
+                    {isGraceExpired
+                      ? 'انتهت مهلة الحضور — يرجى مراجعة الاستقبال'
+                      : 'الوقت المحدد للحضور:'}
+                  </span>
+                  <span
+                    className={`font-mono text-sm font-black ${
+                      isGraceExpired ? 'text-danger' : 'text-emerald-800'
+                    }`}
+                    dir="ltr"
+                  >
+                    {isGraceExpired ? '00:00' : formatCountdown(remainingSecs)}
+                  </span>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="mt-4 grid grid-cols-2 gap-3 rounded-2xl bg-paper/80 p-4 text-center">
               <div>
                 <p className="text-xs font-medium text-ink/60">رقمك في الانتظار</p>
                 <p className="mt-1 font-display text-2xl font-black text-pine">
@@ -585,13 +588,9 @@ export default function WaitingListBox({ restaurant }) {
                 </p>
               </div>
             </div>
-            <p className="text-center text-[11px] font-medium text-ink/60">
-              حالة الإشعارات:{' '}
-              {notifPermission === 'granted' ? 'مفعّلة' : 'غير مفعّلة — يرجى السماح بها'}
-            </p>
-          </div>
-        )}
-      </section>
+          )}
+        </section>
+      </>
     );
   }
 
@@ -606,7 +605,7 @@ export default function WaitingListBox({ restaurant }) {
             الدخول في قائمة الانتظار
           </h2>
           <p className="text-xs text-ink/65">
-            احجز دورك مسبقاً وسننبهك بالصوت والإشعار فور جاهزية طاولتك.
+            احجز دورك مسبقاً وسننبهك فور جاهزية طاولتك.
           </p>
         </div>
 
@@ -703,32 +702,10 @@ export default function WaitingListBox({ restaurant }) {
           </p>
         )}
 
-        {/* الكود الثاني هنا: مباشرة قبل زر الإرسال */}
         {errorMsg && (
-          <div className="space-y-2 rounded-xl bg-danger/10 p-3 text-xs text-danger">
-            <p className="font-bold">{errorMsg}</p>
-            {showNotifHelper && (
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    playAlertChime(audioCtxRef);
-                    if (typeof window !== 'undefined' && 'Notification' in window) {
-                      try {
-                        const perm = await Notification.requestPermission();
-                        setNotifPermission(perm);
-                      } catch {
-                        // تجاهل
-                      }
-                    }
-                  }}
-                  className="rounded-lg bg-danger px-3 py-1.5 font-bold text-white hover:opacity-90"
-                >
-                  تفعيل / اختبار التنبيه الآن
-                </button>
-              </div>
-            )}
-          </div>
+          <p className="rounded-xl bg-danger/10 px-3 py-2 text-xs font-bold text-danger">
+            {errorMsg}
+          </p>
         )}
 
         <button
