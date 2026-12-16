@@ -1,47 +1,100 @@
 import { NextResponse } from 'next/server';
 
-function makeFoodCardSvg(emoji, startHex, endHex, badgeText) {
-  const ns = 'http://' + ['www', 'w3', 'org'].join('.') + '/2000/svg';
-  const svg = [
-    `<svg xmlns="${ns}" width="400" height="400" viewBox="0 0 400 400">`,
-    '<defs>',
-    `<linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">`,
-    `<stop offset="0%" stop-color="${startHex}"/>`,
-    `<stop offset="100%" stop-color="${endHex}"/>`,
-    '</linearGradient>',
-    '</defs>',
-    '<rect width="400" height="400" rx="36" fill="url(#bg)"/>',
-    '<circle cx="200" cy="185" r="105" fill="#FFFFFF" fill-opacity="0.55"/>',
-    `<text x="200" y="198" dominant-baseline="middle" text-anchor="middle" font-size="135">${emoji}</text>`,
-    `<text x="200" y="340" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="24" fill="#333333" opacity="0.75">${badgeText}</text>`,
-    '</svg>',
-  ].join('');
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+const ALLOWED_CATEGORIES = [
+  'وجبات رئيسية',
+  'ساندوتشات وبرجر',
+  'مقبلات ومقليات',
+  'مشروبات',
+  'حلويات',
+];
+
+function normalizeDigits(value) {
+  return String(value ?? '').replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
 }
 
-const FOOD_CARDS = {
-  broasted: makeFoodCardSvg('🍗', '#FFE0B2', '#FFB74D', 'بروستد مقرمش'),
-  burger: makeFoodCardSvg('🍔', '#FFCCBC', '#FF8A65', 'برجر طازج'),
-  sandwich: makeFoodCardSvg('🌯', '#FFF9C4', '#FFF176', 'ساندوتش'),
-  fries: makeFoodCardSvg('🍟', '#FFF59D', '#FFD54F', 'بطاطس مقلية'),
-  sauce: makeFoodCardSvg('🥣', '#E1BEE7', '#CE93D8', 'صوصات'),
-  salad: makeFoodCardSvg('🥗', '#C8E6C9', '#81C784', 'سلطات طازجة'),
-  bread: makeFoodCardSvg('🫓', '#D7CCC8', '#BCAAA4', 'مخبوزات'),
-  pizza: makeFoodCardSvg('🍕', '#FFCDD2', '#E57373', 'بيتزا'),
-  grill: makeFoodCardSvg('🍢', '#FFCCBC', '#FF7043', 'مشويات'),
-  rice: makeFoodCardSvg('🍛', '#FFE082', '#FFD54F', 'أرز ووجبات'),
-  drink: makeFoodCardSvg('🥤', '#B3E5FC', '#4FC3F7', 'مشروبات باردة'),
-  dessert: makeFoodCardSvg('🍰', '#F8BBD0', '#F06292', 'حلويات'),
-  default: makeFoodCardSvg('🍽️', '#E0F2F1', '#80CBC4', 'وجبة مميزة'),
-};
+function cleanHtmlToText(html) {
+  return String(html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
-function convertArabicDigits(str) {
-  return String(str || '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+function parsePrice(rawPrice) {
+  const normalized = normalizeDigits(rawPrice).replace(/[^\d.]/g, '');
+  const num = parseFloat(normalized);
+  return Number.isFinite(num) && num >= 0 ? Number(num.toFixed(2)) : 0;
+}
+
+async function fetchMenuPageText(url) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 9000);
+
+  try {
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      },
+    });
+    if (!res.ok) return null;
+    const html = await res.text();
+    return cleanHtmlToText(html).slice(0, 30000);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function buildMenuPrompt(sourceContent) {
+  return `
+أنت مساعد منظم قوائم طعام لمنصة "طابور".
+استخرج جميع أصناف الطعام والمشروبات وأسعارها من النص التالي وأعدها بصيغة JSON Array فقط بدون أي نص إضافي.
+
+قواعد الاستخراج:
+1. استخرج السعر المرتبط بكل صنف (سواء كان مكتوباً بجانب ريال، ر.س، SAR، أو رقماً واضحاً يمثل السعر).
+2. تجاهل الروابط، القوائم الجانبية للموقع، حقوق النشر، وأرقام الهواتف.
+3. كل عنصر يجب أن يحتوي على الحقول التالية فقط:
+   - "name": اسم الصنف بالعربية بشكل نظيف ومرتب
+   - "price": السعر كرقم فقط بدون عملة (مثال: 25 أو 18.5)
+   - "category": اختر أقرب تصنيف من القائمة التالية: [${ALLOWED_CATEGORIES.join('، ')}]
+   - "description": وصف مختصر وواضح للصنف بالعربية إن وجد، وإلا نص فارغ ""
+
+النص:
+${sourceContent}
+`.trim();
+}
+
+function sanitizeImportedItems(rawItems) {
+  if (!Array.isArray(rawItems)) return [];
+
+  return rawItems
+    .map((item) => {
+      const name = String(item?.name || '').trim();
+      const rawCategory = String(item?.category || '').trim();
+      const category = ALLOWED_CATEGORIES.includes(rawCategory)
+        ? rawCategory
+        : rawCategory || 'وجبات رئيسية';
+      const description = String(item?.description || '').trim();
+
+      return {
+        name,
+        price: parsePrice(item?.price),
+        category,
+        description,
+        image_url: null,
+      };
+    })
+    .filter((item) => item.name.length > 1);
 }
 
 export async function POST(req) {
   try {
-    const { url, rawText } = await req.json();
+    const body = await req.json();
+    const url = String(body?.url || '').trim();
+    const rawText = String(body?.rawText || '').trim();
     const apiKey = process.env.GEMINI_API_KEY;
 
     if (!apiKey) {
@@ -51,61 +104,39 @@ export async function POST(req) {
       );
     }
 
-    let sourceContent = rawText || '';
+    let sourceContent = rawText;
 
-    if (url) {
-      const pageRes = await fetch(url, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-        },
-      });
-      if (!pageRes.ok) {
+    if (!sourceContent && url) {
+      const fetchedText = await fetchMenuPageText(url);
+      if (!fetchedText) {
         return NextResponse.json(
-          { error: 'تعذّر فتح الرابط تلقائياً. انسخ نص المنيو من الصفحة والصقه في تبويب "عبر لصق نص المنيو".' },
+          {
+            error:
+              'تعذّر فتح الرابط تلقائياً. انسخ نص المنيو من الصفحة والصقه في تبويب "عبر لصق نص المنيو".',
+          },
           { status: 400 }
         );
       }
-      const html = await pageRes.text();
-      sourceContent = html
-        .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-        .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .slice(0, 40000);
+      sourceContent = fetchedText;
     }
 
-    sourceContent = convertArabicDigits(sourceContent);
+    sourceContent = normalizeDigits(sourceContent);
 
     if (!sourceContent.trim()) {
-      return NextResponse.json({ error: 'يرجى إدخال رابط صحيح أو لصق نص المنيو.' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'يرجى إدخال رابط صحيح أو لصق نص المنيو.' },
+        { status: 400 }
+      );
     }
 
-    const validKeys = Object.keys(FOOD_CARDS).join(', ');
+    const geminiEndpoint =
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-preview:generateContent?key=${apiKey}`;
 
-    const prompt = `
-استخرج جميع أصناف الطعام والمشروبات وأسعارها من النص التالي وأعدها بصيغة JSON Array فقط بدون أي نص إضافي.
-قواعد مهمة جداً:
-1. ابحث بدقة عن الرقم الموجود بجانب أو تحت اسم كل وجبة (سواء كان مكتوباً بجانب ريال، ر.س، SAR، أو رقم منفرد يمثل السعر).
-2. تجاهل الروابط، القوائم الجانبية للموقع، حقوق النشر، وأرقام الهواتف. استخرج الوجبات والمشروبات فقط.
-3. كل عنصر يجب أن يحتوي على الحقول التالية بالضبط:
-- "name": اسم الصنف بالعربية بشكل نظيف ومرتب
-- "image_key": اختر الكلمة الأنسب للصنف من القائمة التالية فقط: [${validKeys}]
-- "price": السعر كرقم عشري أو صحيح فقط بدون عملة (مثال: 25 أو 18.5)
-- "category": التصنيف بالعربية (مثال: وجبات رئيسية، مقبلات، صوصات، مشروبات)
-- "description": وصف مختصر وجذاب للصنف بالعربية إن وجد في النص أو نص فارغ ""
-
-النص:
-${sourceContent}
-`;
-
-    const host = ['generativelanguage', 'googleapis', 'com'].join('.');
-    const geminiUrl = `https://${host}/v1beta/models/gemini-3.1-flash-lite-preview:generateContent?key=${apiKey}`;
-
-    const geminiRes = await fetch(geminiUrl, {
+    const geminiRes = await fetch(geminiEndpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
+        contents: [{ parts: [{ text: buildMenuPrompt(sourceContent) }] }],
         generationConfig: {
           responseMimeType: 'application/json',
         },
@@ -114,11 +145,12 @@ ${sourceContent}
 
     const rawResponse = await geminiRes.text();
     let geminiData;
+
     try {
       geminiData = JSON.parse(rawResponse);
     } catch {
       return NextResponse.json(
-        { error: `خطأ من الخادم (${geminiRes.status}): ${rawResponse.slice(0, 120)}` },
+        { error: `استجابة غير متوقعة من الخادم (${geminiRes.status}).` },
         { status: 500 }
       );
     }
@@ -130,22 +162,9 @@ ${sourceContent}
       );
     }
 
-    const textOutput = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
-    const rawItems = JSON.parse(textOutput);
-
-    const items = (Array.isArray(rawItems) ? rawItems : [])
-      .map((item) => {
-        const key = String(item.image_key || '').trim();
-        const numericPrice = parseFloat(convertArabicDigits(String(item.price || '0')).replace(/[^\d.]/g, '')) || 0;
-        return {
-          name: String(item.name || '').trim(),
-          price: numericPrice,
-          category: String(item.category || '').trim() || 'وجبات رئيسية',
-          description: String(item.description || '').trim(),
-          image_url: FOOD_CARDS[key] || FOOD_CARDS.default,
-        };
-      })
-      .filter((item) => item.name.length > 1);
+    const jsonOutput = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+    const parsedItems = JSON.parse(jsonOutput);
+    const items = sanitizeImportedItems(parsedItems);
 
     return NextResponse.json({ items });
   } catch (err) {
