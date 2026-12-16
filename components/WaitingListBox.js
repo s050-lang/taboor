@@ -40,20 +40,34 @@ function getGraceRemainingSeconds(calledAt, graceMinutes, nowMs) {
 
 function playGentleChime() {
   try {
+    if (typeof window === 'undefined') return;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
+
     const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(660, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.18);
-    gain.gain.setValueAtTime(0.08, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.45);
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => null);
+    }
+
+    const playTone = (freq, startOffset, duration) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, ctx.currentTime + startOffset);
+      gain.gain.setValueAtTime(0.001, ctx.currentTime + startOffset);
+      gain.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + startOffset + 0.03);
+      gain.gain.exponentialRampToValueAtTime(
+        0.0001,
+        ctx.currentTime + startOffset + duration
+      );
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + startOffset);
+      osc.stop(ctx.currentTime + startOffset + duration);
+    };
+
+    playTone(660, 0, 0.22);
+    playTone(880, 0.2, 0.35);
   } catch {
     // تجاهل إذا منع المتصفح الصوت التلقائي
   }
@@ -71,7 +85,7 @@ async function sendReadyNotification(restaurantName, ticketNumber) {
 
   try {
     if (Notification.permission === 'default') {
-      await Notification.requestPermission();
+      await Notification.requestPermission().catch(() => null);
     }
 
     if (Notification.permission === 'granted') {
@@ -326,6 +340,7 @@ export default function WaitingListBox({ restaurant }) {
 
     try {
       saveGuestInfo({ name: cleanName, phone: cleanPhone });
+      playGentleChime();
 
       if (
         typeof window !== 'undefined' &&
@@ -446,12 +461,19 @@ export default function WaitingListBox({ restaurant }) {
 
         {isCalled ? (
           <div className="mt-4 space-y-3 rounded-2xl border border-emerald-500/50 bg-white p-4">
-            <div className="space-y-1">
+            <div className="flex items-center justify-between gap-2">
               <p className="text-base font-black text-emerald-800">طاولتك جاهزة</p>
-              <p className="text-sm leading-relaxed text-ink/80">
-                حياك الله يا {ticket.customer_name}، طاولتك بانتظارك بكل ود ونتشرف بخدمتك.
-              </p>
+              <button
+                type="button"
+                onClick={() => sendReadyNotification(restaurant?.name, ticket.ticket_number)}
+                className="rounded-lg bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-900 hover:bg-emerald-200"
+              >
+                تشغيل التنبيه
+              </button>
             </div>
+            <p className="text-sm leading-relaxed text-ink/80">
+              حياك الله يا {ticket.customer_name}، طاولتك بانتظارك بكل ود ونتشرف بخدمتك.
+            </p>
 
             {typeof remainingSecs === 'number' && (
               <div className="flex items-center justify-between rounded-xl bg-paper px-3.5 py-2 text-xs">
