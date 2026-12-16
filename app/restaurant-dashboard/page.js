@@ -14,8 +14,7 @@ import RestaurantLogoUploader from '@/components/RestaurantLogoUploader';
 import RestaurantSettingsPanel from '@/components/RestaurantSettingsPanel';
 import QueueManagerPanel from '@/components/QueueManagerPanel';
 
-const ACTIVE_ORDER_STATUSES = ['pending', 'confirmed', 'preparing', 'ready'];
-
+const ACTIVE_ORDER_STATUSES = ['pending', 'preparing', 'ready_for_pickup'];
 function isWithinWorkingHours(openTime, closeTime) {
   if (!openTime || !closeTime) return false;
 
