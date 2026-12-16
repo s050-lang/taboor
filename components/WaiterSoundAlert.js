@@ -17,21 +17,30 @@ export function playWaiterBell() {
   try {
     const ctx = getAudioCtx();
     if (!ctx) return;
+
+    // نغمة جرس طاولة ثلاثية (مختلفة تماماً عن صوت الطلبات الجديدة)
     const notes = [1046.5, 1318.51, 1567.98];
     notes.forEach((freq, idx) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
+      const startTime = ctx.currentTime + idx * 0.14;
+
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.14);
-      gain.gain.setValueAtTime(0.001, ctx.currentTime + idx * 0.14);
-      gain.gain.exponentialRampToValueAtTime(0.45, ctx.currentTime + idx * 0.14 + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.14 + 0.42);
+      osc.frequency.setValueAtTime(freq, startTime);
+
+      gain.gain.setValueAtTime(0.001, startTime);
+      gain.gain.exponentialRampToValueAtTime(0.45, startTime + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.42);
+
       osc.connect(gain);
       gain.connect(ctx.destination);
-      osc.start(ctx.currentTime + idx * 0.14);
-      osc.stop(ctx.currentTime + idx * 0.14 + 0.45);
+
+      osc.start(startTime);
+      osc.stop(startTime + 0.45);
     });
-  } catch {}
+  } catch {
+    // تجاهل إذا منع المتصفح التشغيل التلقائي
+  }
 }
 
 export default function WaiterSoundAlert({ callIds = [] }) {
@@ -51,6 +60,7 @@ export default function WaiterSoundAlert({ callIds = [] }) {
       firstRun.current = false;
       return;
     }
+
     let hasNew = false;
     callIds.forEach((id) => {
       if (!seenIds.current.has(id)) {
@@ -58,7 +68,10 @@ export default function WaiterSoundAlert({ callIds = [] }) {
         hasNew = true;
       }
     });
-    if (hasNew && soundEnabled) playWaiterBell();
+
+    if (hasNew && soundEnabled) {
+      playWaiterBell();
+    }
   }, [callIds, soundEnabled]);
 
   useEffect(() => {
@@ -76,9 +89,12 @@ export default function WaiterSoundAlert({ callIds = [] }) {
         if (next) playWaiterBell();
       }}
       className={`rounded-full border px-3 py-1 text-xs font-bold transition ${
-        soundEnabled ? 'border-amber-400 bg-amber-100 text-amber-950' : 'border-line bg-white text-ink/60'
+        soundEnabled
+          ? 'border-amber-400 bg-amber-100 text-amber-950'
+          : 'border-line bg-white text-ink/60'
       }`}
     >
-{soundEnabled ? '🛎️ جرس الخدمة: مفعّل (تجربة)' : '🔕 جرس الخدمة: مكتوم'}    </button>
+      {soundEnabled ? '🛎️ جرس الخدمة: مفعّل (تجربة)' : '🔕 جرس الخدمة: مكتوم'}
+    </button>
   );
 }
