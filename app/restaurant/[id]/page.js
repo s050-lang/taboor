@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/components/AuthProvider';
 import { formatPrice, normalizePhone } from '@/lib/format';
@@ -10,12 +10,11 @@ import { submitCustomerOrder } from '@/lib/checkoutOrder';
 import CartPanel from '@/components/CartPanel';
 import ItemOptionsModal from '@/components/ItemOptionsModal';
 import CustomerMenuList from '@/components/CustomerMenuList';
+import WaitingListBox from '@/components/WaitingListBox';
 
 export default function RestaurantPage() {
   const { id } = useParams();
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const urlTable = searchParams.get('table') || '';
   const { profile } = useAuth();
 
   const [restaurant, setRestaurant] = useState(null);
@@ -26,15 +25,17 @@ export default function RestaurantPage() {
   const [modalItem, setModalItem] = useState(null);
   const [promo, setPromo] = useState(null);
   const [notes, setNotes] = useState('');
-  const [tableNumber, setTableNumber] = useState(urlTable);
+  const [tableNumber, setTableNumber] = useState('');
   const [customer, setCustomer] = useState({ name: '', phone: '' });
   const [sheetOpen, setSheetOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    if (urlTable) setTableNumber(urlTable);
-  }, [urlTable]);
+    const params = new URLSearchParams(window.location.search);
+    const t = params.get('table');
+    if (t) setTableNumber(t);
+  }, []);
 
   useEffect(() => {
     async function load() {
@@ -78,26 +79,17 @@ export default function RestaurantPage() {
       const nextQty = Math.min(99, prev.qty + delta);
       const next = { ...c };
       if (nextQty <= 0) delete next[itemId];
-      else {
-        next[itemId] = {
-          qty: nextQty,
-          optionsText: optionsText || prev.optionsText,
-          extraPrice: optionsText ? extraPrice : prev.extraPrice,
-        };
-      }
+      else next[itemId] = { qty: nextQty, optionsText: optionsText || prev.optionsText, extraPrice: optionsText ? extraPrice : prev.extraPrice };
       return next;
     });
   }
 
   const lines = useMemo(
-    () =>
-      items
-        .filter((i) => cart[i.id]?.qty > 0)
-        .map((i) => {
-          const entry = cart[i.id];
-          const unitPrice = Number(i.price) + (Number(entry.extraPrice) || 0);
-          return { ...i, qty: entry.qty, optionsText: entry.optionsText || '', extraPrice: Number(entry.extraPrice) || 0, unitPrice };
-        }),
+    () => items.filter((i) => cart[i.id]?.qty > 0).map((i) => {
+      const entry = cart[i.id];
+      const unitPrice = Number(i.price) + (Number(entry.extraPrice) || 0);
+      return { ...i, qty: entry.qty, optionsText: entry.optionsText || '', extraPrice: Number(entry.extraPrice) || 0, unitPrice };
+    }),
     [items, cart]
   );
 
@@ -123,18 +115,18 @@ export default function RestaurantPage() {
     if (name.length < 2) return setError({ text: 'اكتب اسمك من فضلك.' });
     if (!/^05[0-9]{8}$/.test(phone)) return setError({ text: 'رقم الجوال غير صحيح. مثال: 0512345678' });
 
+    setBusy(true);
+    const { data: isBlocked } = await supabase.rpc('check_customer_no_show_block', { p_restaurant_id: id, p_phone: phone });
+    if (isBlocked) {
+      setBusy(false);
+      return setError({ text: 'تم رفض الطلب تلقائياً لتكرار عدم استلام طلبات سابقة. يرجى مراجعة الفرع.' });
+    }
+
     const cleanTable = tableNumber.trim();
     const finalNotes = [cleanTable ? `📍 طاولة رقم: ${cleanTable}` : '', notes.trim()].filter(Boolean).join(' — ');
 
-    setBusy(true);
     try {
-      const orderId = await submitCustomerOrder({
-        restaurant,
-        lines,
-        promo,
-        notes: finalNotes,
-        customer: { name, phone },
-      });
+      const orderId = await submitCustomerOrder({ restaurant, lines, promo, notes: finalNotes, customer: { name, phone } });
       router.push(`/order/${orderId}`);
     } catch (err) {
       const msg = err?.message || '';
@@ -147,74 +139,48 @@ export default function RestaurantPage() {
   if (!restaurant) return <p className="py-12 text-center text-ink/60">المكان غير موجود.</p>;
 
   const closed = !restaurant.is_open;
-  const panelProps = {
-    restaurantId: id, lines, subtotal, promo, setPromo, notes, setNotes, customer, setCustomer,
-    tableNumber, setTableNumber, changeQty: (itemId, d) => addToCart(itemId, d), onCheckout: checkout, busy, error, closed,
-  };
+  const prepMins = Number(restaurant.prep_time_minutes) || 15;
+  const panelProps = { restaurantId: id, lines, subtotal, promo, setPromo, notes, setNotes, customer, setCustomer, tableNumber, setTableNumber, changeQty: (itemId, d) => addToCart(itemId, d), onCheckout: checkout, busy, error, closed };
 
   return (
     <div>
-      <header className="mb-6 flex items-center gap-4">
+      <header className="mb-5 flex items-center gap-4">
         {restaurant.logo_url ? (
           <img src={restaurant.logo_url} alt="" className="h-16 w-16 rounded-xl object-cover" />
         ) : (
-          <div className="flex h-16 w-16 items-center justify-center rounded-xl bg-pine-soft font-display text-2xl text-pine">
-            {restaurant.name.slice(0, 1)}
-          </div>
+          <div className="flex h-16 w-16 items-center justify-center rounded-xl bg-pine-soft font-display text-2xl text-pine">{restaurant.name.slice(0, 1)}</div>
         )}
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-display text-2xl font-bold">
-              {restaurant.name}{restaurant.branch_name && <span className="text-ink/60"> — {restaurant.branch_name}</span>}
-            </h1>
-            {ratingInfo.avg && (
-              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">
-                ★ {ratingInfo.avg} ({ratingInfo.count})
-              </span>
-            )}
+            <h1 className="font-display text-2xl font-bold">{restaurant.name}{restaurant.branch_name && <span className="text-ink/60"> — {restaurant.branch_name}</span>}</h1>
+            {ratingInfo.avg && <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">★ {ratingInfo.avg} ({ratingInfo.count})</span>}
+            <span className="rounded-full bg-pine-soft px-2.5 py-0.5 text-xs font-bold text-pine">⏱️ التجهيز المتوقع: ~{prepMins} د</span>
           </div>
-          <p className="text-sm text-ink/60">{[restaurant.address, restaurant.city].filter(Boolean).join('، ') || 'غير محدد'}</p>
+          <p className="mt-0.5 text-sm text-ink/60">{[restaurant.address, restaurant.city].filter(Boolean).join('، ') || 'غير محدد'}</p>
         </div>
       </header>
 
-      {closed && <p className="mb-6 rounded-xl bg-saffron-soft p-4 text-sm">المكان مغلق حالياً. يمكنك تصفح القائمة، وسيتاح الطلب عند الفتح.</p>}
+      {closed && <p className="mb-5 rounded-xl bg-saffron-soft p-4 text-sm">المكان مغلق حالياً. يمكنك تصفح القائمة، وسيتاح الطلب عند الفتح.</p>}
+      <WaitingListBox restaurant={restaurant} />
 
       <div className="grid gap-8 lg:grid-cols-[1fr_340px]">
         <CustomerMenuList grouped={grouped} cart={cart} closed={closed} onAddClick={handleAddClick} onAddToCart={addToCart} />
-        <aside className="hidden lg:block">
-          <div className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto rounded-2xl border border-line bg-white p-4">
-            <CartPanel {...panelProps} />
-          </div>
-        </aside>
+        <aside className="hidden lg:block"><div className="sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto rounded-2xl border border-line bg-white p-4"><CartPanel {...panelProps} /></div></aside>
       </div>
 
       {count > 0 && !sheetOpen && (
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper p-3 lg:hidden">
-          <button type="button" onClick={() => setSheetOpen(true)} className="flex w-full items-center justify-between rounded-xl bg-pine px-4 py-3 font-bold text-white">
-            <span>عرض السلة ({count})</span>
-            <span>{formatPrice(subtotal)}</span>
-          </button>
+          <button type="button" onClick={() => setSheetOpen(true)} className="flex w-full items-center justify-between rounded-xl bg-pine px-4 py-3 font-bold text-white"><span>عرض السلة ({count})</span><span>{formatPrice(subtotal)}</span></button>
         </div>
       )}
 
       {sheetOpen && (
         <div className="fixed inset-0 z-40 flex items-end bg-ink/40 lg:hidden" onClick={() => setSheetOpen(false)}>
-          <div className="max-h-[85vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5" onClick={(e) => e.stopPropagation()}>
-            <button type="button" onClick={() => setSheetOpen(false)} className="mb-2 text-sm text-ink/60">إغلاق</button>
-            <CartPanel {...panelProps} />
-          </div>
+          <div className="max-h-[85vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5" onClick={(e) => e.stopPropagation()}><button type="button" onClick={() => setSheetOpen(false)} className="mb-2 text-sm text-ink/60">إغلاق</button><CartPanel {...panelProps} /></div>
         </div>
       )}
 
-
-      <ItemOptionsModal
-        item={modalItem}
-        onClose={() => setModalItem(null)}
-        onConfirm={({ optionsText, extraPrice }) => {
-          addToCart(modalItem.id, 1, optionsText, extraPrice);
-          setModalItem(null);
-        }}
-      />
+      <ItemOptionsModal item={modalItem} onClose={() => setModalItem(null)} onConfirm={({ optionsText, extraPrice }) => { addToCart(modalItem.id, 1, optionsText, extraPrice); setModalItem(null); }} />
     </div>
   );
 }
