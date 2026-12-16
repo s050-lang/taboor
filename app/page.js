@@ -59,18 +59,17 @@ export default function HomePage() {
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-2">
                   <h2 className="truncate text-lg font-bold">{r.name}</h2>
-                  <span
-                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                      r.is_open ? 'bg-pine-soft text-pine' : 'bg-line text-ink/60'
-                    }`}
-                  >
+                  <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${r.is_open ? 'bg-pine-soft text-pine' : 'bg-line text-ink/60'}`}>
                     {r.is_open ? 'مفتوح' : 'مغلق'}
                   </span>
                 </div>
                 {r.branch_name && <p className="text-sm text-ink/70">فرع {r.branch_name}</p>}
-                <p className="mt-2 text-sm text-ink/60">
-                  {[r.address, r.city].filter(Boolean).join('، ') || 'غير محدد'}
-                </p>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-ink/60">
+                  <span className="truncate">{[r.address, r.city].filter(Boolean).join('، ') || 'غير محدد'}</span>
+                  <span className="shrink-0 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 font-bold text-amber-900">
+                    ⏱️ التجهيز ~{Number(r.prep_time_minutes) || 15} د
+                  </span>
+                </div>
               </div>
             </Link>
           </li>
