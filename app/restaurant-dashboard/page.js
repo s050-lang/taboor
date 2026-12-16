@@ -11,6 +11,7 @@ import TableQrGenerator from '@/components/TableQrGenerator';
 import PromoManager from '@/components/PromoManager';
 import ServiceOptionsManager from '@/components/ServiceOptionsManager';
 import RestaurantLogoUploader from '@/components/RestaurantLogoUploader';
+import RestaurantSettingsPanel from '@/components/RestaurantSettingsPanel';
 
 function isWithinWorkingHours(openTime, closeTime) {
   if (!openTime || !closeTime) return false;
@@ -133,7 +134,7 @@ function Dashboard() {
       </form>
 
       <div className="mb-6 flex flex-wrap gap-2 border-b border-line">
-        {[['orders', 'الطلبات'], ['menu', 'المنيو'], ['promos', 'الكوبونات'], ['services', '🔔 خدمات الطاولة'], ['qr', 'رمز QR']].map(([key, label]) => (
+        {[['orders', 'الطلبات'], ['menu', 'المنيو'], ['promos', 'الكوبونات'], ['services', '🔔 خدمات الطاولة'], ['settings', '⚙️ الإعدادات'], ['qr', 'رمز QR']].map(([key, label]) => (
           <button key={key} onClick={() => setTab(key)} className={`-mb-px border-b-2 px-4 py-2 font-medium ${tab === key ? 'border-pine text-pine' : 'border-transparent text-ink/60'}`}>{label}</button>
         ))}
       </div>
@@ -142,6 +143,7 @@ function Dashboard() {
       {tab === 'menu' && <MenuManager restaurantId={rid} />}
       {tab === 'promos' && <PromoManager restaurantId={rid} />}
       {tab === 'services' && <ServiceOptionsManager restaurant={restaurant} onUpdate={(updated) => setRestaurants((list) => list.map((r) => (r.id === rid ? updated : r)))} />}
+      {tab === 'settings' && <RestaurantSettingsPanel restaurant={restaurant} onUpdate={(updated) => setRestaurants((list) => list.map((r) => (r.id === rid ? updated : r)))} />}
       {tab === 'qr' && <div className="space-y-6"><TableQrGenerator restaurant={restaurant} /><QrPanel restaurant={restaurant} /></div>}
     </div>
   );
