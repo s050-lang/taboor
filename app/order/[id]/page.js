@@ -41,11 +41,16 @@ export default function OrderPage() {
     fetchOrder();
     const channel = supabase
       .channel(`order-${id}`)
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders', filter: `id=eq.${id}` }, (payload) =>
-        setOrder((o) => (o ? { ...o, ...payload.new } : o))
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'orders', filter: `id=eq.${id}` },
+        (payload) => setOrder((o) => (o ? { ...o, ...payload.new } : o))
       )
       .subscribe();
-    return () => { supabase.removeChannel(channel); };
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, user, authLoading, router]);
 
@@ -68,6 +73,9 @@ export default function OrderPage() {
 
   const r = order.restaurants;
   const cancelled = order.status === 'cancelled';
+  const missed = order.status === 'missed';
+  const isInactive = cancelled || missed;
+
   const normalizedStatus = order.status === 'ready_for_pickup' ? 'preparing' : order.status;
   const currentIndex = ORDER_STEPS.findIndex((s) => s.key === normalizedStatus);
   const canCancel = CANCELLABLE.includes(order.status);
@@ -77,17 +85,25 @@ export default function OrderPage() {
   return (
     <div className="mx-auto max-w-xl">
       <p className="text-sm text-ink/60">رقم الطلب</p>
-      <h1 className="font-display text-5xl font-bold text-pine" dir="ltr">#{order.order_number}</h1>
-      <p className="mt-2 text-ink/70">{r?.name}{r?.branch_name && ` — ${r.branch_name}`}</p>
+      <h1 className="font-display text-5xl font-bold text-pine" dir="ltr">
+        #{order.order_number}
+      </h1>
+      <p className="mt-2 text-ink/70">
+        {r?.name}
+        {r?.branch_name && ` — ${r.branch_name}`}
+      </p>
 
       <OrderLiveStatusCard
         order={order}
-        onConfirmed={(onTime) => setOrder((o) => (o ? { ...o, status: 'completed', delivered_on_time: onTime } : o))}
+        onConfirmed={(onTime) =>
+          setOrder((o) => (o ? { ...o, status: 'completed', delivered_on_time: onTime } : o))
+        }
+        onMissed={() => setOrder((o) => (o ? { ...o, status: 'missed' } : o))}
       />
 
       {cancelled ? (
         <p className="mt-6 rounded-xl bg-danger/10 p-4 font-medium text-danger">تم إلغاء هذا الطلب.</p>
-      ) : (
+      ) : missed ? null : (
         <ol className="mt-6 space-y-0">
           {ORDER_STEPS.map((step, i) => {
             const done = i < currentIndex || order.status === 'completed';
@@ -95,10 +111,23 @@ export default function OrderPage() {
             return (
               <li key={step.key} className="flex gap-4">
                 <div className="flex flex-col items-center">
-                  <span className={`flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold ${done ? 'bg-pine text-white' : active ? 'bg-saffron text-ink' : 'bg-line text-ink/40'}`}>
+                  <span
+                    className={`flex h-7 w-7 items-center justify-center rounded-full text-sm font-bold ${
+                      done
+                        ? 'bg-pine text-white'
+                        : active
+                        ? 'bg-saffron text-ink'
+                        : 'bg-line text-ink/40'
+                    }`}
+                  >
                     {done ? '✓' : ''}
                   </span>
-                  {i < ORDER_STEPS.length - 1 && <span className={`w-0.5 flex-1 ${done ? 'bg-pine' : 'bg-line'}`} style={{ minHeight: '2rem' }} />}
+                  {i < ORDER_STEPS.length - 1 && (
+                    <span
+                      className={`w-0.5 flex-1 ${done ? 'bg-pine' : 'bg-line'}`}
+                      style={{ minHeight: '2rem' }}
+                    />
+                  )}
                 </div>
                 <div className="pb-5">
                   <p className={`font-bold ${active || done ? '' : 'text-ink/40'}`}>{step.label}</p>
@@ -118,7 +147,9 @@ export default function OrderPage() {
           {order.order_items.map((it) => (
             <li key={it.id} className="py-2 text-sm">
               <div className="flex justify-between">
-                <span>{it.quantity} × {it.item_name}</span>
+                <span>
+                  {it.quantity} × {it.item_name}
+                </span>
                 <span>{formatPrice(it.line_total)}</span>
               </div>
               {it.selected_options && <p className="text-xs text-pine">+ {it.selected_options}</p>}
@@ -137,23 +168,45 @@ export default function OrderPage() {
         </div>
       </section>
 
-      {!cancelled && <OrderTableServiceBox restaurantId={order.restaurant_id} restaurant={r} initialTable={detectedTable} />}
+      {!isInactive && (
+        <OrderTableServiceBox
+          restaurantId={order.restaurant_id}
+          restaurant={r}
+          initialTable={detectedTable}
+        />
+      )}
 
-      {(order.status === 'completed' || order.status === 'cancelled') && (
-        <ReorderButton restaurantId={order.restaurant_id} items={order.order_items} customerName={order.customer_name} customerPhone={order.customer_phone} />
+      {(order.status === 'completed' || isInactive) && (
+        <ReorderButton
+          restaurantId={order.restaurant_id}
+          items={order.order_items}
+          customerName={order.customer_name}
+          customerPhone={order.customer_phone}
+        />
       )}
 
       {canCancel && (
-        <button type="button" onClick={cancelOrder} disabled={cancelling} className="mt-4 w-full rounded-xl border border-danger/40 py-3 font-bold text-danger hover:bg-danger/10">
+        <button
+          type="button"
+          onClick={cancelOrder}
+          disabled={cancelling}
+          className="mt-4 w-full rounded-xl border border-danger/40 py-3 font-bold text-danger hover:bg-danger/10"
+        >
           {cancelling ? 'جاري الإلغاء...' : 'إلغاء الطلب'}
         </button>
       )}
 
-      {cancelError && <p className="mt-3 rounded-lg bg-danger/10 p-3 text-sm text-danger">{cancelError}</p>}
+      {cancelError && (
+        <p className="mt-3 rounded-lg bg-danger/10 p-3 text-sm text-danger">{cancelError}</p>
+      )}
 
       <div className="mt-6 flex gap-4">
-        <Link href="/orders" className="text-pine underline">كل طلباتي</Link>
-        <Link href="/" className="text-pine underline">العودة للقائمة</Link>
+        <Link href="/orders" className="text-pine underline">
+          كل طلباتي
+        </Link>
+        <Link href="/" className="text-pine underline">
+          العودة للقائمة
+        </Link>
       </div>
     </div>
   );
