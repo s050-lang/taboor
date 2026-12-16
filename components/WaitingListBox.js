@@ -138,6 +138,7 @@ export default function WaitingListBox({ restaurant }) {
   const [checkingGeo, setCheckingGeo] = useState(false);
   const [geoStatus, setGeoStatus] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [showNotifHelper, setShowNotifHelper] = useState(false);
   const [notifPermission, setNotifPermission] = useState('default');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -292,10 +293,16 @@ export default function WaitingListBox({ restaurant }) {
     fireCalledAlerts(ticket);
   }, [ticket, fireCalledAlerts]);
 
+  // الدالة requestMandatoryNotificationPermission هنا (مباشرة قبل getCurrentPosition)
   async function requestMandatoryNotificationPermission() {
+    playAlertChime(audioCtxRef);
+
     if (typeof window === 'undefined' || !('Notification' in window)) {
-      setErrorMsg('المتصفح الحالي لا يدعم إشعارات التنبيه.');
-      return false;
+      setShowNotifHelper(true);
+      setErrorMsg(
+        'هذا المتصفح لا يفعّل إشعارات النظام مباشرة؛ ثبّت "طابور" على الشاشة الرئيسية أو فعّل الإشعارات من إعدادات المتصفح. تم تجهيز التنبيه الصوتي والمرئي داخل الصفحة.'
+      );
+      return true;
     }
 
     let current = Notification.permission;
@@ -310,13 +317,14 @@ export default function WaitingListBox({ restaurant }) {
     setNotifPermission(current);
 
     if (current !== 'granted') {
+      setShowNotifHelper(true);
       setErrorMsg(
-        'يجب السماح بالإشعارات لتنبيهك عند جاهزية طاولتك. فعّل الإشعارات من إعدادات المتصفح ثم أعد المحاولة.'
+        'الإشعارات غير مفعّلة حالياً؛ يمكنك تفعيلها من إعدادات المتصفح/الموقع، وسيعمل التنبيه الصوتي والمرئي داخل الصفحة.'
       );
-      return false;
+      return true;
     }
 
-    playAlertChime(audioCtxRef);
+    setShowNotifHelper(false);
     return true;
   }
 
@@ -386,6 +394,7 @@ export default function WaitingListBox({ restaurant }) {
     if (submitting || checkingGeo || !restaurantId) return;
 
     setErrorMsg('');
+    setShowNotifHelper(false);
     const cleanName = customerName.trim();
     const cleanPhone = normalizePhone(customerPhone);
     const cleanGuests = Math.max(1, Math.min(30, Number(guestsCount) || 1));
@@ -400,10 +409,7 @@ export default function WaitingListBox({ restaurant }) {
       return;
     }
 
-    const permissionGranted = await requestMandatoryNotificationPermission();
-    if (!permissionGranted) {
-      return;
-    }
+    await requestMandatoryNotificationPermission();
 
     const geoCheck = await verifyLocationEligibility();
     if (!geoCheck.ok) {
@@ -697,10 +703,32 @@ export default function WaitingListBox({ restaurant }) {
           </p>
         )}
 
+        {/* الكود الثاني هنا: مباشرة قبل زر الإرسال */}
         {errorMsg && (
-          <p className="rounded-xl bg-danger/10 px-3 py-2 text-xs font-bold text-danger">
-            {errorMsg}
-          </p>
+          <div className="space-y-2 rounded-xl bg-danger/10 p-3 text-xs text-danger">
+            <p className="font-bold">{errorMsg}</p>
+            {showNotifHelper && (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    playAlertChime(audioCtxRef);
+                    if (typeof window !== 'undefined' && 'Notification' in window) {
+                      try {
+                        const perm = await Notification.requestPermission();
+                        setNotifPermission(perm);
+                      } catch {
+                        // تجاهل
+                      }
+                    }
+                  }}
+                  className="rounded-lg bg-danger px-3 py-1.5 font-bold text-white hover:opacity-90"
+                >
+                  تفعيل / اختبار التنبيه الآن
+                </button>
+              </div>
+            )}
+          </div>
         )}
 
         <button
