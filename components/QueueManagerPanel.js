@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { formatDateTime } from '@/lib/format';
 
+const DEFAULT_WELCOME = 'يا هلا {الاسم}، حياك الله تفضل!';
+
 function formatCountdown(seconds) {
   const safe = Math.max(0, Math.floor(seconds));
   const mins = Math.floor(safe / 60);
@@ -19,38 +21,30 @@ function getGraceRemainingSeconds(calledAt, graceMinutes, nowMs) {
   return Math.floor((calledMs + graceMs - nowMs) / 1000);
 }
 
-function toWhatsAppInternationalPhone(phone) {
-  const digits = String(phone || '').replace(/\D/g, '');
+// يبني رسالة الترحيب من صيغة المنشأة مع دعم {الاسم} و {الرقم}
+function buildWelcomeMessage(template, ticket) {
+  const base = String(template || '').trim() || DEFAULT_WELCOME;
+  const name = String(ticket?.customer_name || '').trim() || 'ضيفنا الكريم';
+  const number = ticket?.ticket_number != null ? String(ticket.ticket_number) : '';
+  return base.replace(/\{الاسم\}/g, name).replace(/\{الرقم\}/g, number);
+}
+
+// يحول رقم الجوال إلى صيغة دولية صالحة لرابط واتساب
+function toWhatsappNumber(phone, countryCode) {
+  let digits = String(phone || '').replace(/[^\d]/g, '');
   if (!digits) return '';
-  if (digits.startsWith('966')) return digits;
-  if (digits.startsWith('05') && digits.length === 10) {
-    return `966${digits.slice(1)}`;
-  }
-  if (digits.startsWith('5') && digits.length === 9) {
-    return `966${digits}`;
-  }
-  return digits.replace(/^0+/, '');
+  if (digits.startsWith('00')) return digits.slice(2);
+  const cc = String(countryCode || '966').replace(/[^\d]/g, '');
+  if (digits.startsWith(cc)) return digits;
+  if (digits.startsWith('0')) digits = digits.slice(1);
+  return `${cc}${digits}`;
 }
 
-function buildGuestCallWhatsAppMessage(ticket, restaurantName) {
-  const guestName = ticket?.customer_name?.trim() || 'ضيفنا الكريم';
-  const ticketNum = ticket?.ticket_number ? ` (#${ticket.ticket_number})` : '';
-  const place = restaurantName ? ` في ${restaurantName}` : '';
-
-  return (
-    `يا هلا ${guestName}، حياك الله تفضل!\n` +
-    `طاولتك جاهزة الآن${place} — تذكرة رقم${ticketNum}، نسعد بخدمتك.`
-  );
-}
-
-function openGuestCallWhatsApp(ticket, restaurantName) {
-  if (typeof window === 'undefined') return;
-  const intlPhone = toWhatsAppInternationalPhone(ticket?.customer_phone);
-  if (!intlPhone) return;
-
-  const message = buildGuestCallWhatsAppMessage(ticket, restaurantName);
-  const waUrl = `https://wa.me/${intlPhone}?text=${encodeURIComponent(message)}`;
-  window.open(waUrl, '_blank', 'noopener,noreferrer');
+function buildWhatsappLink(ticket, template, countryCode) {
+  const number = toWhatsappNumber(ticket?.customer_phone, countryCode);
+  if (!number) return '';
+  const text = buildWelcomeMessage(template, ticket);
+  return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
 }
 
 export default function QueueManagerPanel({ restaurant }) {
@@ -64,6 +58,8 @@ export default function QueueManagerPanel({ restaurant }) {
 
   const restaurantId = restaurant?.id;
   const graceMinutes = Math.max(1, Number(restaurant?.queue_grace_minutes) || 5);
+  const welcomeTemplate = restaurant?.welcome_call_message;
+  const countryCode = restaurant?.country_code;
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 1000);
@@ -105,9 +101,14 @@ export default function QueueManagerPanel({ restaurant }) {
     setLoading(true);
     loadQueue(() => cancelled);
 
-    if (!restaurantId) return () => { cancelled = true; };
+    if (!restaurantId) {
+      return () => {
+        cancelled = true;
+      };
+    }
 
     const poll = setInterval(() => loadQueue(() => cancelled), 5000);
+
     const channel = supabase
       .channel(`queue-admin-${restaurantId}`)
       .on(
@@ -129,13 +130,7 @@ export default function QueueManagerPanel({ restaurant }) {
     };
   }, [restaurantId, loadQueue]);
 
-  async function updateTicketStatus(ticketOrId, nextStatus) {
-    const ticketObj =
-      typeof ticketOrId === 'object' && ticketOrId !== null
-        ? ticketOrId
-        : tickets.find((t) => t.id === ticketOrId) || { id: ticketOrId };
-
-    const id = ticketObj?.id;
+  async function updateTicketStatus(id, nextStatus) {
     if (!id || busyId) return;
     setBusyId(id);
     setErrorMsg('');
@@ -145,20 +140,13 @@ export default function QueueManagerPanel({ restaurant }) {
         ? { status: 'called', called_at: new Date().toISOString() }
         : { status: nextStatus };
 
-    const { error } = await supabase
-      .from('queue_tickets')
-      .update(payload)
-      .eq('id', id);
+    const { error } = await supabase.from('queue_tickets').update(payload).eq('id', id);
 
     setBusyId(null);
 
     if (error) {
       setErrorMsg('تعذّر تنفيذ الإجراء، يرجى المحاولة مرة أخرى.');
       return;
-    }
-
-    if (nextStatus === 'called') {
-      openGuestCallWhatsApp(ticketObj, restaurant?.name);
     }
 
     await loadQueue();
@@ -179,10 +167,18 @@ export default function QueueManagerPanel({ restaurant }) {
     [sectionTickets]
   );
 
+  const activeWhatsappLink = useMemo(
+    () =>
+      activeCalledTicket
+        ? buildWhatsappLink(activeCalledTicket, welcomeTemplate, countryCode)
+        : '',
+    [activeCalledTicket, welcomeTemplate, countryCode]
+  );
+
   async function handleCallNext() {
     if (!nextWaitingTicket || callingNext) return;
     setCallingNext(true);
-    await updateTicketStatus(nextWaitingTicket, 'called');
+    await updateTicketStatus(nextWaitingTicket.id, 'called');
     setCallingNext(false);
   }
 
@@ -190,7 +186,6 @@ export default function QueueManagerPanel({ restaurant }) {
     () => tickets.filter((t) => t.section === 'families').length,
     [tickets]
   );
-
   const singlesCount = useMemo(
     () => tickets.filter((t) => t.section === 'singles').length,
     [tickets]
@@ -204,21 +199,16 @@ export default function QueueManagerPanel({ restaurant }) {
             type="button"
             onClick={() => setSection('families')}
             className={`rounded-full px-4 py-2 transition ${
-              section === 'families'
-                ? 'bg-pine text-white'
-                : 'bg-cream text-ink/75 hover:text-ink'
+              section === 'families' ? 'bg-pine text-white' : 'bg-cream text-ink/75 hover:text-ink'
             }`}
           >
             العوائل ({familiesCount})
           </button>
-
           <button
             type="button"
             onClick={() => setSection('singles')}
             className={`rounded-full px-4 py-2 transition ${
-              section === 'singles'
-                ? 'bg-pine text-white'
-                : 'bg-cream text-ink/75 hover:text-ink'
+              section === 'singles' ? 'bg-pine text-white' : 'bg-cream text-ink/75 hover:text-ink'
             }`}
           >
             الأفراد / الشباب ({singlesCount})
@@ -229,7 +219,6 @@ export default function QueueManagerPanel({ restaurant }) {
           <span className="text-xs font-medium text-ink/65">
             مهلة الحضور: {graceMinutes} {graceMinutes === 1 ? 'دقيقة' : 'دقائق'}
           </span>
-
           <button
             type="button"
             disabled={!nextWaitingTicket || callingNext || Boolean(busyId)}
@@ -239,8 +228,8 @@ export default function QueueManagerPanel({ restaurant }) {
             {callingNext
               ? 'جاري الاستدعاء...'
               : nextWaitingTicket
-                ? `التالي (#${nextWaitingTicket.ticket_number})`
-                : 'التالي'}
+              ? `التالي (#${nextWaitingTicket.ticket_number})`
+              : 'التالي'}
           </button>
         </div>
       </div>
@@ -252,24 +241,25 @@ export default function QueueManagerPanel({ restaurant }) {
               مستدعى حالياً
             </span>
             <span className="font-bold text-ink">
-              يا هلا {activeCalledTicket.customer_name || 'ضيفنا'}، حياك الله تفضل — رقم #{activeCalledTicket.ticket_number} ({activeCalledTicket.guests_count} ضيوف)
+              رقم #{activeCalledTicket.ticket_number} — {activeCalledTicket.customer_name} (
+              {activeCalledTicket.guests_count} ضيوف)
             </span>
           </div>
-
           <div className="flex flex-wrap items-center gap-2">
-            {activeCalledTicket.customer_phone && (
-              <button
-                type="button"
-                onClick={() => openGuestCallWhatsApp(activeCalledTicket, restaurant?.name)}
-                className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white transition hover:bg-emerald-700"
+            {activeWhatsappLink && (
+              <a
+                href={activeWhatsappLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-lg border border-emerald-600/50 bg-white px-3 py-1.5 font-bold text-emerald-800 transition hover:bg-emerald-50"
               >
-                إرسال واتساب
-              </button>
+                إرسال ترحيب عبر واتساب
+              </a>
             )}
             <button
               type="button"
               disabled={busyId === activeCalledTicket.id}
-              onClick={() => updateTicketStatus(activeCalledTicket, 'seated')}
+              onClick={() => updateTicketStatus(activeCalledTicket.id, 'seated')}
               className="rounded-lg bg-pine px-3.5 py-1.5 font-bold text-white transition hover:bg-pine-dark disabled:opacity-50"
             >
               تأكيد الحضور
@@ -277,7 +267,7 @@ export default function QueueManagerPanel({ restaurant }) {
             <button
               type="button"
               disabled={busyId === activeCalledTicket.id}
-              onClick={() => updateTicketStatus(activeCalledTicket, 'skipped')}
+              onClick={() => updateTicketStatus(activeCalledTicket.id, 'skipped')}
               className="rounded-lg border border-danger/40 bg-white px-3 py-1.5 font-bold text-danger transition hover:bg-danger/10 disabled:opacity-50"
             >
               تخطي
@@ -287,9 +277,7 @@ export default function QueueManagerPanel({ restaurant }) {
       )}
 
       {errorMsg && (
-        <p className="rounded-xl bg-danger/10 p-3 text-xs font-bold text-danger">
-          {errorMsg}
-        </p>
+        <p className="rounded-xl bg-danger/10 p-3 text-xs font-bold text-danger">{errorMsg}</p>
       )}
 
       {loading ? (
@@ -297,3 +285,137 @@ export default function QueueManagerPanel({ restaurant }) {
           جاري تحميل قائمة الانتظار...
         </p>
       ) : sectionTickets.length === 0 ? (
+        <p className="rounded-2xl border border-dashed border-line bg-white p-8 text-center text-sm text-ink/60">
+          لا يوجد ضيوف في قائمة الانتظار لهذا القسم حالياً.
+        </p>
+      ) : (
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {sectionTickets.map((ticket, idx) => {
+            const isCalled = ticket.status === 'called';
+            const remainingSecs = isCalled
+              ? getGraceRemainingSeconds(ticket.called_at, graceMinutes, nowMs)
+              : null;
+            const isExpired = typeof remainingSecs === 'number' && remainingSecs <= 0;
+            const waLink = isCalled ? buildWhatsappLink(ticket, welcomeTemplate, countryCode) : '';
+
+            return (
+              <li
+                key={ticket.id}
+                className={`flex flex-col justify-between rounded-2xl border bg-white p-4 transition ${
+                  isCalled ? 'border-2 border-emerald-500 bg-emerald-50/25 shadow-sm' : 'border-line'
+                }`}
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-baseline gap-2">
+                      <span className="font-display text-3xl font-black text-pine">
+                        #{ticket.ticket_number}
+                      </span>
+                      <span className="rounded-full bg-cream px-2.5 py-0.5 text-xs font-bold text-ink">
+                        {ticket.guests_count} {Number(ticket.guests_count) === 1 ? 'ضيف' : 'ضيوف'}
+                      </span>
+                      {!isCalled && (
+                        <span className="text-[11px] font-semibold text-ink/50">
+                          الترتيب: {idx + 1}
+                        </span>
+                      )}
+                    </div>
+
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                        isCalled
+                          ? isExpired
+                            ? 'bg-amber-100 text-amber-900'
+                            : 'bg-emerald-100 text-emerald-800'
+                          : 'bg-cream text-ink/75'
+                      }`}
+                    >
+                      {isCalled
+                        ? isExpired
+                          ? 'انتهت المهلة (بانتظار موظف الفرع)'
+                          : 'تم الاستدعاء'
+                        : 'في الانتظار'}
+                    </span>
+                  </div>
+
+                  {isCalled && typeof remainingSecs === 'number' && (
+                    <div className="mt-2.5 flex items-center justify-between rounded-xl border border-line/70 bg-paper/70 px-3 py-1.5 text-xs">
+                      <span className="font-medium text-ink/70">عدّاد المهلة:</span>
+                      <span
+                        className={`font-mono font-bold ${
+                          isExpired ? 'text-danger' : 'text-emerald-800'
+                        }`}
+                        dir="ltr"
+                      >
+                        {isExpired ? '00:00' : formatCountdown(remainingSecs)}
+                      </span>
+                    </div>
+                  )}
+
+                  <p className="mt-2.5 text-sm font-bold text-ink">
+                    {ticket.customer_name}
+                    {ticket.customer_phone && (
+                      <>
+                        {' | '}
+                        <a
+                          href={`tel:${ticket.customer_phone}`}
+                          className="text-pine underline"
+                          dir="ltr"
+                        >
+                          {ticket.customer_phone}
+                        </a>
+                      </>
+                    )}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-ink/50">{formatDateTime(ticket.created_at)}</p>
+                </div>
+
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {!isCalled ? (
+                    <button
+                      type="button"
+                      disabled={busyId === ticket.id}
+                      onClick={() => updateTicketStatus(ticket.id, 'called')}
+                      className="flex-1 rounded-xl bg-amber-500 py-2 text-xs font-bold text-white transition hover:bg-amber-600 disabled:opacity-50"
+                    >
+                      استدعاء الضيف
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busyId === ticket.id}
+                        onClick={() => updateTicketStatus(ticket.id, 'seated')}
+                        className="flex-1 rounded-xl bg-pine py-2 text-xs font-bold text-white transition hover:bg-pine-dark disabled:opacity-50"
+                      >
+                        تأكيد الحضور
+                      </button>
+                      {waLink && (
+                        <a
+                          href={waLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="rounded-xl border border-emerald-600/50 px-3 py-2 text-xs font-bold text-emerald-800 transition hover:bg-emerald-50"
+                        >
+                          واتساب
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busyId === ticket.id}
+                        onClick={() => updateTicketStatus(ticket.id, 'skipped')}
+                        className="rounded-xl border border-danger/40 px-3 py-2 text-xs font-bold text-danger transition hover:bg-danger/10 disabled:opacity-50"
+                      >
+                        تخطي
+                      </button>
+                    </>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
