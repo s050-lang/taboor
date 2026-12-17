@@ -1,0 +1,36 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git add *)",
+      "Bash(git mv *)",
+      "Bash(git commit *)",
+      "Bash(npm run build *)",
+      "Bash(npm run lint *)",
+      "PowerShell(git status *)",
+      "PowerShell(git diff *)",
+      "PowerShell(git log *)",
+      "PowerShell(git add *)",
+      "PowerShell(git mv *)",
+      "PowerShell(git commit *)",
+      "PowerShell(npm run build *)",
+      "PowerShell(npm run lint *)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "Bash(git rm *)",
+      "PowerShell(git push *)",
+      "PowerShell(git rm *)"
+    ],
+    "deny": [
+      "Bash(git reset --hard *)",
+      "Bash(rm -rf *)",
+      "PowerShell(git reset --hard *)",
+      "PowerShell(rm -rf *)",
+      "Read(**/.env)",
+      "Read(**/.env.*)"
+    ]
+  }
+}
