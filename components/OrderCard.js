@@ -74,7 +74,7 @@ export default function OrderCard({
   const next = NEXT_STEP[o.status];
   const intlPhone = NOTIFY.includes(o.status) ? toIntlPhone(o.customer_phone) : null;
   const waHref = intlPhone
-    ? `https://wa.me{intlPhone}?text=${encodeURIComponent(whatsappMessage(o, restaurantName))}`
+    ? `https://wa.me/${intlPhone}?text=${encodeURIComponent(whatsappMessage(o, restaurantName))}`
     : null;
 
   const isUrgent = o.status === 'pending' && secondsLeft <= 30;
