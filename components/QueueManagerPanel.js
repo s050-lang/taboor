@@ -33,13 +33,13 @@ function toWhatsAppInternationalPhone(phone) {
 }
 
 function buildGuestCallWhatsAppMessage(ticket, restaurantName) {
-  const name = ticket?.customer_name ? ` ${ticket.customer_name}` : '';
+  const guestName = ticket?.customer_name?.trim() || 'ضيفنا الكريم';
   const ticketNum = ticket?.ticket_number ? ` (#${ticket.ticket_number})` : '';
   const place = restaurantName ? ` في ${restaurantName}` : '';
 
   return (
-    `حياك الله${name}، أهلاً بك${place}.\n` +
-    `طاولتك جاهزة الآن برقم${ticketNum}، نرجو منك التوجه إلى الموظف لخدمتك.`
+    `يا هلا ${guestName}، حياك الله تفضل!\n` +
+    `طاولتك جاهزة الآن${place} — تذكرة رقم${ticketNum}، نسعد بخدمتك.`
   );
 }
 
@@ -252,7 +252,7 @@ export default function QueueManagerPanel({ restaurant }) {
               مستدعى حالياً
             </span>
             <span className="font-bold text-ink">
-              رقم #{activeCalledTicket.ticket_number} — {activeCalledTicket.customer_name} ({activeCalledTicket.guests_count} ضيوف)
+              يا هلا {activeCalledTicket.customer_name || 'ضيفنا'}، حياك الله تفضل — رقم #{activeCalledTicket.ticket_number} ({activeCalledTicket.guests_count} ضيوف)
             </span>
           </div>
 
@@ -263,7 +263,7 @@ export default function QueueManagerPanel({ restaurant }) {
                 onClick={() => openGuestCallWhatsApp(activeCalledTicket, restaurant?.name)}
                 className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white transition hover:bg-emerald-700"
               >
-                واتساب
+                إرسال واتساب
               </button>
             )}
             <button
@@ -297,142 +297,3 @@ export default function QueueManagerPanel({ restaurant }) {
           جاري تحميل قائمة الانتظار...
         </p>
       ) : sectionTickets.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-line bg-white p-8 text-center text-sm text-ink/60">
-          لا يوجد ضيوف في قائمة الانتظار لهذا القسم حالياً.
-        </p>
-      ) : (
-        <ul className="grid gap-3 sm:grid-cols-2">
-          {sectionTickets.map((ticket, idx) => {
-            const isCalled = ticket.status === 'called';
-            const remainingSecs = isCalled
-              ? getGraceRemainingSeconds(ticket.called_at, graceMinutes, nowMs)
-              : null;
-            const isExpired = typeof remainingSecs === 'number' && remainingSecs <= 0;
-
-            return (
-              <li
-                key={ticket.id}
-                className={`flex flex-col justify-between rounded-2xl border bg-white p-4 transition ${
-                  isCalled
-                    ? 'border-2 border-emerald-500 bg-emerald-50/25 shadow-sm'
-                    : 'border-line'
-                }`}
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-baseline gap-2">
-                      <span className="font-display text-3xl font-black text-pine">
-                        #{ticket.ticket_number}
-                      </span>
-                      <span className="rounded-full bg-cream px-2.5 py-0.5 text-xs font-bold text-ink">
-                        {ticket.guests_count} {Number(ticket.guests_count) === 1 ? 'ضيف' : 'ضيوف'}
-                      </span>
-                      {!isCalled && (
-                        <span className="text-[11px] font-semibold text-ink/50">
-                          الترتيب: {idx + 1}
-                        </span>
-                      )}
-                    </div>
-
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                        isCalled
-                          ? isExpired
-                            ? 'bg-amber-100 text-amber-900'
-                            : 'bg-emerald-100 text-emerald-800'
-                          : 'bg-cream text-ink/75'
-                      }`}
-                    >
-                      {isCalled
-                        ? isExpired
-                          ? 'انتهت المهلة (بانتظار الموظف)'
-                          : 'تم الاستدعاء'
-                        : 'في الانتظار'}
-                    </span>
-                  </div>
-
-                  {isCalled && typeof remainingSecs === 'number' && (
-                    <div className="mt-2.5 flex items-center justify-between rounded-xl border border-line/70 bg-paper/70 px-3 py-1.5 text-xs">
-                      <span className="font-medium text-ink/70">عدّاد المهلة:</span>
-                      <span
-                        className={`font-mono font-bold ${
-                          isExpired ? 'text-danger' : 'text-emerald-800'
-                        }`}
-                        dir="ltr"
-                      >
-                        {isExpired ? '00:00' : formatCountdown(remainingSecs)}
-                      </span>
-                    </div>
-                  )}
-
-                  <p className="mt-2.5 text-sm font-bold text-ink">
-                    {ticket.customer_name}
-                    {ticket.customer_phone && (
-                      <>
-                        {' • '}
-                        <a
-                          href={`tel:${ticket.customer_phone}`}
-                          className="text-pine underline"
-                          dir="ltr"
-                        >
-                          {ticket.customer_phone}
-                        </a>
-                      </>
-                    )}
-                  </p>
-
-                  <p className="mt-0.5 text-[11px] text-ink/50">
-                    {formatDateTime(ticket.created_at)}
-                  </p>
-                </div>
-
-                <div className="mt-4 flex gap-2">
-                  {!isCalled ? (
-                    <button
-                      type="button"
-                      disabled={busyId === ticket.id}
-                      onClick={() => updateTicketStatus(ticket, 'called')}
-                      className="flex-1 rounded-xl bg-amber-500 py-2 text-xs font-bold text-white transition hover:bg-amber-600 disabled:opacity-50"
-                    >
-                      استدعاء الضيف
-                    </button>
-                  ) : (
-                    <>
-                      {ticket.customer_phone && (
-                        <button
-                          type="button"
-                          onClick={() => openGuestCallWhatsApp(ticket, restaurant?.name)}
-                          className="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-emerald-700"
-                        >
-                          واتساب
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        disabled={busyId === ticket.id}
-                        onClick={() => updateTicketStatus(ticket, 'seated')}
-                        className="flex-1 rounded-xl bg-pine py-2 text-xs font-bold text-white transition hover:bg-pine-dark disabled:opacity-50"
-                      >
-                        تأكيد الحضور
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={busyId === ticket.id}
-                        onClick={() => updateTicketStatus(ticket, 'skipped')}
-                        className="rounded-xl border border-danger/40 px-3 py-2 text-xs font-bold text-danger transition hover:bg-danger/10 disabled:opacity-50"
-                      >
-                        تخطي
-                      </button>
-                    </>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
-  );
-}
